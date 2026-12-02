@@ -16,7 +16,9 @@ class BaseAgent:
         self.prompt = ChatPromptTemplate.from_messages(messages)
 
         agent = create_openai_tools_agent(self.llm, self.tools, self.prompt)
-        self.executor = AgentExecutor(agent=agent, tools=self.tools, verbose=verbose)
+        self.executor = AgentExecutor(
+            agent=agent, tools=self.tools, verbose=verbose, return_intermediate_steps=True
+        )
         self.store = {}
         self.runnable = RunnableWithMessageHistory(
             self.executor,
@@ -25,17 +27,39 @@ class BaseAgent:
             history_messages_key="history",
         )
 
+        # Keyed by session_id. A tool's observation (what as_tool() returns
+        # to the caller's tool-calling loop) can only be a plain string, so
+        # when an Advisor's own answer is a structured AdvisorResult, it
+        # stashes the full object here via remember_result() -- the caller
+        # (MainAgent.handle_turn) reads it back via get_last_result() once it
+        # knows which Advisor (if any) was consulted.
+        self._last_result = {}
+
+    def remember_result(self, session_id, result):
+        self._last_result[session_id] = result
+
+    def get_last_result(self, session_id):
+        return self._last_result.get(session_id)
+
     def _get_history(self, session_id):
         if session_id not in self.store:
             self.store[session_id] = ChatMessageHistory()
         return self.store[session_id]
 
     def ask(self, question: str, session_id: str = "default") -> str:
-        config = {"configurable": {"session_id": session_id}} if self.use_memory else {}
+        config = {"configurable": {"session_id": session_id}}
         return self.runnable.invoke({"input": question}, config=config)["output"]
 
-    def as_tool(self, name: str, description: str):
-        """Expose this agent as a tool that another agent can call."""
+    def as_tool(self, name: str, description: str, get_session_id=None):
+        """Expose this agent as a tool that another agent can call.
+
+        `get_session_id` is a zero-arg callable returning the *caller's*
+        current session_id at call time (not a fixed value baked in now) --
+        this is how a tool-call, which only exposes `question` to the LLM,
+        still ends up scoped to the right candidate's conversation instead
+        of every call sharing one "default" memory bucket.
+        """
         def run(question: str) -> str:
-            return self.ask(question)
+            session_id = get_session_id() if get_session_id else "default"
+            return self.ask(question, session_id=session_id)
         return StructuredTool.from_function(func=run, name=name, description=description)
