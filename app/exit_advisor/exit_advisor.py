@@ -5,11 +5,12 @@ uninterested candidates (e.g. already found a job) are not unnecessarily
 followed up with. Backed by a fine-tuned model trained to detect conversation
 scenarios that are expected to conclude.
 """
+from base_agent import BaseAgent
 
 # TODO: load the fine-tuned model id / client from app.config
 
 
-class ExitAdvisor:
+class ExitAdvisor(BaseAgent):
     """Confirms whether ending the conversation is the right call."""
 
     def __init__(self):

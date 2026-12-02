@@ -1,0 +1,1 @@
+DEFAULT_MODEL="gpt-6-luna"
