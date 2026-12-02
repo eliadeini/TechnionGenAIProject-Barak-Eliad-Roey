@@ -30,19 +30,34 @@ class AgentDecision(BaseModel):
 
 
 class AdvisorResult(BaseModel):
-    """Base result returned by every Advisor's method.
-
-    TODO: decide whether this single shared shape (plus the field below) is
-    enough, or whether each Advisor needs its own subclass, e.g.:
-        class ExitAdvisorResult(AdvisorResult):
-            confirmed: bool
-        class SchedulingAdvisorResult(AdvisorResult):
-            proposed_slots: list[str]
-        class InfoAdvisorResult(AdvisorResult):
-            ...
-    """
+    """Base result returned by every Advisor's method."""
 
     reply_text: str
-    # TODO: add whatever fields MainAgent.handle_turn() needs to combine this
-    # result into the final AgentDecision (e.g. a confirmation flag for
-    # ExitAdvisor, a list of slots for SchedulingAdvisor).
+
+
+class ExitAdvisorResult(AdvisorResult):
+    """Result of ExitAdvisor.evaluate().
+
+    should_end is the Advisor's actual yes/no verdict -- the fact that it was
+    consulted doesn't by itself mean it decided to end the conversation.
+    """
+
+    should_end: bool
+
+
+class SchedulingAdvisorResult(AdvisorResult):
+    """Result of SchedulingAdvisor.propose_slots().
+
+    confirmed is True once a specific slot has been locked in (maps to
+    Action.END -- the scheduling task, and usually the conversation, is
+    done), and False while still proposing/negotiating times (maps to
+    Action.SCHEDULE). Per sms_conversations.json, these are genuinely
+    different turns, not the same outcome.
+    """
+
+    confirmed: bool
+
+
+class InfoAdvisorResult(AdvisorResult):
+    """Result of InfoAdvisor.answer(). No extra field -- consulting the Info
+    Advisor always maps to Action.CONTINUE."""

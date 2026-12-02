@@ -13,6 +13,7 @@ from langchain.agents import create_openai_tools_agent, AgentExecutor
 from langchain_community.chat_message_histories import ChatMessageHistory
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from base_agent import BaseAgent
+from schemas import Action, AgentDecision
 
 # TODO: from app.config import ...
 
@@ -94,12 +95,10 @@ class MainAgent(BaseAgent):
         return self._history_store[session_id]
 
     def handle_turn(self, session_id, text):
-        """Handle one turn of the conversation for `session_id`.
+        """Handle one turn of the conversation for `session_id`. It handles only conversations that started
+        by the user, and not responses of other agents.
 
         TODO:
-        - Call self.executor_with_memory.invoke(...) for this session_id.
-        - The model answers directly (no tool call) for small/basic
-          questions, or calls the matching Advisor tool otherwise.
         - Read `consulted_with` (SCHEDULING / INFO / EXIT / None) back out
           of the model's output to derive the final Action -- this is what
           keeps evaluation against sms_conversations.json clean even though
@@ -107,4 +106,40 @@ class MainAgent(BaseAgent):
         - Package the result into the final AgentDecision (action,
           reply_text, reasoning) and return it.
         """
-        raise NotImplementedError
+
+        # Send the candidate's message to the LLM. It decides itself,
+        # based on self.prompt + the bound tools, whether to answer directly
+        # or call one of the three Advisor tools (info/scheduling/exit).
+        response = self.runnable.invoke(
+            {"input": text},
+            config={"configurable": {"session_id": session_id}},
+        )
+
+        # `intermediate_steps` is a list of (AgentAction, observation) tuples,
+        # one per tool call the agent made before its final answer. Empty
+        # means the LLM answered the candidate directly, without consulting
+        # any Advisor.
+        intermediate_steps = response.get("intermediate_steps", [])
+        consulted_with = intermediate_steps[0][0].tool if intermediate_steps else None
+
+        # The Main Agent's own final completion, after seeing whichever
+        # Advisor's answer (if any) came back as the tool observation.
+        reply_text = response["output"]
+
+        # consulted_with alone doesn't say what the Advisor actually decided
+        # (e.g. Scheduling Advisor consulted while still proposing times vs.
+        # just confirming a slot are both "schedule_appointment" calls, but
+        # map to different actions) -- so read each Advisor's own stashed
+        # structured verdict for this session instead of guessing from the
+        # tool name alone. See sms_conversations.json: the confirming turn
+        # is labeled "end", not "schedule".
+        if consulted_with == "schedule_appointment":
+            result = self.scheduling_advisor.get_last_result(session_id)
+            action = Action.END if result.confirmed else Action.SCHEDULE
+        elif consulted_with == "decide_whether_to_finish_conversation":
+            result = self.exit_advisor.get_last_result(session_id)
+            action = Action.END if result.should_end else Action.CONTINUE
+        else:
+            action = Action.CONTINUE
+
+        return AgentDecision(action=action, reply_text=reply_text)
