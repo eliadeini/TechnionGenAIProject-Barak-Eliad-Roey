@@ -5,11 +5,12 @@ an interview: checks conversation context, validates proposed times, and
 interacts with recruiter calendars (the SQL `db_Tech.sql` availability table)
 via function calling.
 """
+from base_agent import BaseAgent
 
 # TODO: from app.tools.calendar_tools import get_next_three_dates
 
 
-class SchedulingAdvisor:
+class SchedulingAdvisor(BaseAgent):
     """Proposes and validates interview slots based on the conversation so far."""
 
     def __init__(self):

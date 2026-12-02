@@ -6,10 +6,11 @@ toward the end goal of scheduling an interview. May use the vector database
 (Chroma) built from the job description for retrieval-augmented answers.
 """
 
+from base_agent import BaseAgent
 # TODO: from app.tools.vector_store import retrieve_relevant_chunks
 
 
-class InfoAdvisor:
+class InfoAdvisor(BaseAgent):
     """Answers candidate questions and drafts the next reply."""
 
     def __init__(self):
