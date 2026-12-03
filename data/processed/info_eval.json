@@ -1,0 +1,170 @@
+[
+ {
+  "message":"Tuesday at 10 AM works. But can I get more details about the position?",
+  "correct":"info_needed, found=True",
+  "run 1":"info_needed, found=True",
+  "run 2":"info_needed, found=True",
+  "run 3":"info_needed, found=True"
+ },
+ {
+  "message":"I've been using Python professionally for five years, mostly for data analysis.",
+  "correct":"info_not_needed",
+  "run 1":"info_not_needed",
+  "run 2":"info_not_needed",
+  "run 3":"info_not_needed"
+ },
+ {
+  "message":"Those slots don't work for me.",
+  "correct":"info_not_needed",
+  "run 1":"info_not_needed",
+  "run 2":"info_not_needed",
+  "run 3":"info_not_needed"
+ },
+ {
+  "message":"I've worked a bit with AWS, but I don't have experience with GCP yet.",
+  "correct":"info_not_needed",
+  "run 1":"info_not_needed",
+  "run 2":"info_not_needed",
+  "run 3":"info_not_needed"
+ },
+ {
+  "message":"Wednesday at 10 AM works for me.",
+  "correct":"info_not_needed",
+  "run 1":"info_not_needed",
+  "run 2":"info_not_needed",
+  "run 3":"info_not_needed"
+ },
+ {
+  "message":"I'm no longer interested in the position.",
+  "correct":"info_not_needed",
+  "run 1":"info_not_needed",
+  "run 2":"info_not_needed",
+  "run 3":"info_not_needed"
+ },
+ {
+  "message":"Four years. Do I need a degree for this job?",
+  "correct":"info_needed, found=True",
+  "run 1":"info_needed, found=True",
+  "run 2":"info_needed, found=True",
+  "run 3":"info_needed, found=True"
+ },
+ {
+  "message":"Three. Which databases will I work with?",
+  "correct":"info_needed, found=True",
+  "run 1":"info_needed, found=True",
+  "run 2":"info_needed, found=True",
+  "run 3":"info_needed, found=True"
+ },
+ {
+  "message":"Five years. Is there any front-end work in this role?",
+  "correct":"info_needed, found=True",
+  "run 1":"info_needed, found=True",
+  "run 2":"info_needed, found=True",
+  "run 3":"info_needed, found=True"
+ },
+ {
+  "message":"Six years. Do you help with relocation?",
+  "correct":"info_needed, found=True",
+  "run 1":"info_needed, found=False",
+  "run 2":"info_needed, found=True",
+  "run 3":"info_needed, found=True"
+ },
+ {
+  "message":"Four. Which cloud platforms should I know?",
+  "correct":"info_needed, found=True",
+  "run 1":"info_needed, found=True",
+  "run 2":"info_needed, found=True",
+  "run 3":"info_needed, found=True"
+ },
+ {
+  "message":"How many years of experience do you require?",
+  "correct":"info_needed, found=True",
+  "run 1":"info_needed, found=True",
+  "run 2":"info_needed, found=True",
+  "run 3":"info_needed, found=True"
+ },
+ {
+  "message":"Two years. Will I work on machine learning?",
+  "correct":"info_needed, found=True",
+  "run 1":"info_needed, found=True",
+  "run 2":"info_needed, found=False",
+  "run 3":"info_needed, found=False"
+ },
+ {
+  "message":"Five. Do you use Django or Flask?",
+  "correct":"info_needed, found=True",
+  "run 1":"info_needed, found=True",
+  "run 2":"info_needed, found=True",
+  "run 3":"info_needed, found=True"
+ },
+ {
+  "message":"Three years. Can I work from home?",
+  "correct":"info_needed, found=False",
+  "run 1":"info_needed, found=False",
+  "run 2":"info_needed, found=False",
+  "run 3":"info_needed, found=False"
+ },
+ {
+  "message":"Four. Where is the office?",
+  "correct":"info_needed, found=False",
+  "run 1":"info_needed, found=False",
+  "run 2":"info_needed, found=False",
+  "run 3":"info_needed, found=False"
+ },
+ {
+  "message":"Five years. How many vacation days do you offer?",
+  "correct":"info_needed, found=False",
+  "run 1":"info_needed, found=False",
+  "run 2":"info_needed, found=False",
+  "run 3":"info_needed, found=False"
+ },
+ {
+  "message":"Three. How big is the team?",
+  "correct":"info_needed, found=False",
+  "run 1":"info_needed, found=False",
+  "run 2":"info_needed, found=False",
+  "run 3":"info_needed, found=False"
+ },
+ {
+  "message":"Six. What are the working hours?",
+  "correct":"info_needed, found=False",
+  "run 1":"info_needed, found=False",
+  "run 2":"info_needed, found=False",
+  "run 3":"info_needed, found=False"
+ },
+ {
+  "message":"Four years. Which Python version do you use?",
+  "correct":"info_needed, found=False",
+  "run 1":"info_needed, found=False",
+  "run 2":"info_needed, found=False",
+  "run 3":"info_needed, found=False"
+ },
+ {
+  "message":"Five years, mostly Django REST APIs and some data pipelines.",
+  "correct":"info_not_needed",
+  "run 1":"info_not_needed",
+  "run 2":"info_not_needed",
+  "run 3":"info_not_needed"
+ },
+ {
+  "message":"Is Thursday afternoon open for a chat?",
+  "correct":"info_not_needed",
+  "run 1":"info_not_needed",
+  "run 2":"info_not_needed",
+  "run 3":"info_not_needed"
+ },
+ {
+  "message":"Which days are free for the interview?",
+  "correct":"info_not_needed",
+  "run 1":"info_not_needed",
+  "run 2":"info_not_needed",
+  "run 3":"info_not_needed"
+ },
+ {
+  "message":"Thanks, but I already accepted another offer.",
+  "correct":"info_not_needed",
+  "run 1":"info_not_needed",
+  "run 2":"info_not_needed",
+  "run 3":"info_not_needed"
+ }
+]

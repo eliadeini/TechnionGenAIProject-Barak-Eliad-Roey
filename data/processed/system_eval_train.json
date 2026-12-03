@@ -1,0 +1,363 @@
+[
+ {
+  "conversation_id": 1,
+  "turn_id": 3,
+  "set": "train",
+  "last_message": "I've been using Python professionally for five years, mostly for data analysis.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Great experience! Could you meet our team lead on Thursday, April 4 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 1,
+  "turn_id": 5,
+  "set": "train",
+  "last_message": "I can't at that time—I'm busy.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Could you meet our team lead on Thursday, April 4 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 1,
+  "turn_id": 7,
+  "set": "train",
+  "last_message": "Monday at 3 PM is good.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Your interview is confirmed for Monday, April 8 at 3 PM.",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: agreed",
+  "needs_human": false,
+  "booked_slot": "2024-04-08 15:00"
+ },
+ {
+  "conversation_id": 6,
+  "turn_id": 3,
+  "set": "train",
+  "last_message": "I've been using Python professionally for five years.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Great experience! Could you meet our team lead on Wednesday, April 17 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 6,
+  "turn_id": 5,
+  "set": "train",
+  "last_message": "Friday 11 AM sounds great.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Your interview is confirmed for Friday, April 19 at 11 AM.",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: agreed",
+  "needs_human": false,
+  "booked_slot": "2024-04-19 11:00"
+ },
+ {
+  "conversation_id": 8,
+  "turn_id": 3,
+  "set": "train",
+  "last_message": "I have three years' experience with Python.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Great experience! Could you meet our team lead on Thursday, April 4 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 8,
+  "turn_id": 5,
+  "set": "train",
+  "last_message": "Those slots don't work for me.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Could you meet our team lead on Thursday, April 4 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 8,
+  "turn_id": 7,
+  "set": "train",
+  "last_message": "I'm unavailable at that time, as I have other commitments. I'll reach out if it becomes relevant",
+  "label": "schedule",
+  "prediction": "continue",
+  "reply_text": "No problem—feel free to reach out whenever it becomes relevant. Is there anything else I can help with?",
+  "advisors": [
+   "exit"
+  ],
+  "reasoning": "exit: Stay",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 8,
+  "turn_id": 9,
+  "set": "train",
+  "last_message": "I will be intouch, please stop texting me",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Understood. We’ll stop texting you. Goodbye.",
+  "advisors": [
+   "exit"
+  ],
+  "reasoning": "exit: End",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 9,
+  "turn_id": 3,
+  "set": "train",
+  "last_message": "I've been using Python professionally for five years, mostly for data analysis.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Thanks for sharing! Could you meet our team lead on Thursday, April 18 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 9,
+  "turn_id": 5,
+  "set": "train",
+  "last_message": "Tuesday at 10 AM works. But can I get more details about the position?",
+  "label": "continue",
+  "prediction": "continue",
+  "reply_text": "The role involves developing, testing, and maintaining Python software throughout the software development lifecycle, collaborating with cross-functional teams, and writing clean, reusable, scalable code. It requires 3+ years of Python Developer experience and a strong project portfolio. Shall I book Tuesday, April 23 at 10 AM for you?",
+  "advisors": [
+   "info",
+   "scheduling"
+  ],
+  "reasoning": "info: info_needed; scheduling: agreed",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 9,
+  "turn_id": 7,
+  "set": "train",
+  "last_message": "Sounds greate, see you then",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "See you Tuesday, April 23 at 10 AM!",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: agreed",
+  "needs_human": false,
+  "booked_slot": "2024-04-23 10:00"
+ },
+ {
+  "conversation_id": 10,
+  "turn_id": 3,
+  "set": "train",
+  "last_message": "I've been using Python for a couple of month, I don't have much experience in that area, but I'm eager to learn and quickly adapt.",
+  "label": "continue",
+  "prediction": "continue",
+  "reply_text": "Thanks for sharing! What have you built with Python so far?",
+  "advisors": [
+   "exit"
+  ],
+  "reasoning": "exit: Stay",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 10,
+  "turn_id": 5,
+  "set": "train",
+  "last_message": "I've worked a bit with AWS, but I don't have experience with GCP yet.",
+  "label": "schedule",
+  "prediction": "continue",
+  "reply_text": "What have you built with Python so far?",
+  "advisors": [
+   "exit"
+  ],
+  "reasoning": "exit: Stay",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 10,
+  "turn_id": 7,
+  "set": "train",
+  "last_message": "Monday at 3 PM is good.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Your interview is confirmed for Monday, April 29 at 3 PM. We look forward to speaking with you!",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: agreed",
+  "needs_human": false,
+  "booked_slot": "2024-04-29 15:00"
+ },
+ {
+  "conversation_id": 11,
+  "turn_id": 3,
+  "set": "train",
+  "last_message": "I have three years' experience with Pyhon and AWS.",
+  "label": "continue",
+  "prediction": "schedule",
+  "reply_text": "Thanks for sharing! Could you meet our team lead on Monday, April 15 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 11,
+  "turn_id": 5,
+  "set": "train",
+  "last_message": "I've worked a bit with AWS, mainly for deploying small apps and managing storage, but I'm still gaining experience and open to learning more.",
+  "label": "continue",
+  "prediction": "schedule",
+  "reply_text": "Thanks for sharing. Could you meet our team lead on Monday, April 15 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 11,
+  "turn_id": 7,
+  "set": "train",
+  "last_message": "Sounds very interesting, I'm confident I can handle it",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Could you meet our team lead on Monday, April 15 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 11,
+  "turn_id": 9,
+  "set": "train",
+  "last_message": "Yes, absolutely!",
+  "label": "end",
+  "prediction": "schedule",
+  "reply_text": "Which time works for you: Tuesday, April 16 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 12,
+  "turn_id": 3,
+  "set": "train",
+  "last_message": "Yes, 3 years' experience",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Great, thanks for sharing! Could you meet our team lead on Saturday, April 27 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 12,
+  "turn_id": 5,
+  "set": "train",
+  "last_message": "Those slots don't work for me.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Could you meet our team lead on Saturday, April 27 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 12,
+  "turn_id": 7,
+  "set": "train",
+  "last_message": "Wednesday at 10 AM works for me.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Your interview is confirmed for Wednesday, May 1 at 10 AM.",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: agreed",
+  "needs_human": false,
+  "booked_slot": "2024-05-01 10:00"
+ },
+ {
+  "conversation_id": 13,
+  "turn_id": 3,
+  "set": "train",
+  "last_message": "I primarily work with Python for backend services and have solid SQL knowledge.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Thanks for sharing! Could you meet our team lead on Friday, April 26 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 13,
+  "turn_id": 5,
+  "set": "train",
+  "last_message": "I'm no longer interested in the position.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Thanks for letting us know. Best of luck with your search!",
+  "advisors": [
+   "exit"
+  ],
+  "reasoning": "exit: End",
+  "needs_human": false,
+  "booked_slot": null
+ }
+]

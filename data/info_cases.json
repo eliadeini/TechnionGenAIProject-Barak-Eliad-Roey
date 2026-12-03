@@ -1,0 +1,452 @@
+[
+ {
+  "source": "train conversation 9, turn 4",
+  "decision": "info_needed",
+  "found": true,
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Hi, thanks for submitting your application for our Python Developer role. Could you share a bit about your Python experience?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "I've been using Python professionally for five years, mostly for data analysis."
+   },
+   {
+    "speaker": "recruiter",
+    "text": "Our engineering manager can interview you Wednesday at 10 AM or Thursday at 2 PM. Which works best?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Tuesday at 10 AM works. But can I get more details about the position?"
+   }
+  ],
+  "id": 1
+ },
+ {
+  "source": "train conversation 1, turn 2",
+  "decision": "info_not_needed",
+  "found": false,
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to our Python Developer opening. What kinds of Python projects have you worked on recently?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "I've been using Python professionally for five years, mostly for data analysis."
+   }
+  ],
+  "id": 2
+ },
+ {
+  "source": "train conversation 8, turn 4",
+  "decision": "info_not_needed",
+  "found": false,
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Hello! I saw your application for the Python Developer position—how long have you been working with Python?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "I have three years' experience with Python."
+   },
+   {
+    "speaker": "recruiter",
+    "text": "Our engineering manager can interview you Wednesday at 10 AM or Thursday at 2 PM. Which works best?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Those slots don't work for me."
+   }
+  ],
+  "id": 3
+ },
+ {
+  "source": "train conversation 10, turn 4",
+  "decision": "info_not_needed",
+  "found": false,
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Hello! I saw your application for the Python Developer position—how long have you been working with Python?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "I've been using Python for a couple of month, I don't have much experience in that area, but I'm eager to learn and quickly adapt."
+   },
+   {
+    "speaker": "recruiter",
+    "text": "Could you elaborate on your experience with cloud platforms like AWS or GCP?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "I've worked a bit with AWS, but I don't have experience with GCP yet."
+   }
+  ],
+  "id": 4
+ },
+ {
+  "source": "train conversation 12, turn 6",
+  "decision": "info_not_needed",
+  "found": false,
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Hi, thanks for submitting your application for our Python Developer role. Could you share a bit about your Python experience?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Yes, 3 years' experience"
+   },
+   {
+    "speaker": "recruiter",
+    "text": "Could we schedule a chat this Friday at 11 AM or next Monday at 9 AM?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Those slots don't work for me."
+   },
+   {
+    "speaker": "recruiter",
+    "text": "No problem. How about Thursday at 4 PM instead?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Wednesday at 10 AM works for me."
+   }
+  ],
+  "id": 5
+ },
+ {
+  "source": "train conversation 13, turn 4",
+  "decision": "info_not_needed",
+  "found": false,
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Hello! I saw your application for the Python Developer position—how long have you been working with Python?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "I primarily work with Python for backend services and have solid SQL knowledge."
+   },
+   {
+    "speaker": "recruiter",
+    "text": "Could we schedule a chat this Friday at 11 AM or next Monday at 9 AM?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "I'm no longer interested in the position."
+   }
+  ],
+  "id": 6
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": true,
+  "evidence": "Bachelor's degree in Computer Science",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Four years. Do I need a degree for this job?"
+   }
+  ],
+  "id": 7
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": true,
+  "evidence": "SQL and NoSQL",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Three. Which databases will I work with?"
+   }
+  ],
+  "id": 8
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": true,
+  "evidence": "HTML, CSS, and JavaScript",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Five years. Is there any front-end work in this role?"
+   }
+  ],
+  "id": 9
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": true,
+  "evidence": "relocation assistance",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Six years. Do you help with relocation?"
+   }
+  ],
+  "id": 10
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": true,
+  "evidence": "AWS, Google Cloud or Azure",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Four. Which cloud platforms should I know?"
+   }
+  ],
+  "id": 11
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": true,
+  "evidence": "3+ years",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "How many years of experience do you require?"
+   }
+  ],
+  "id": 12
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": true,
+  "evidence": "pipelines to train machine learning algorithms",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Two years. Will I work on machine learning?"
+   }
+  ],
+  "id": 13
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": true,
+  "evidence": "Django, Flask or Pyramid",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Five. Do you use Django or Flask?"
+   }
+  ],
+  "id": 14
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": false,
+  "evidence": "",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Three years. Can I work from home?"
+   }
+  ],
+  "id": 15
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": false,
+  "evidence": "",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Four. Where is the office?"
+   }
+  ],
+  "id": 16
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": false,
+  "evidence": "",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Five years. How many vacation days do you offer?"
+   }
+  ],
+  "id": 17
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": false,
+  "evidence": "",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Three. How big is the team?"
+   }
+  ],
+  "id": 18
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": false,
+  "evidence": "",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Six. What are the working hours?"
+   }
+  ],
+  "id": 19
+ },
+ {
+  "source": "written",
+  "decision": "info_needed",
+  "found": false,
+  "evidence": "",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Four years. Which Python version do you use?"
+   }
+  ],
+  "id": 20
+ },
+ {
+  "source": "written",
+  "decision": "info_not_needed",
+  "found": false,
+  "evidence": "",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Five years, mostly Django REST APIs and some data pipelines."
+   }
+  ],
+  "id": 21
+ },
+ {
+  "source": "written",
+  "decision": "info_not_needed",
+  "found": false,
+  "evidence": "",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Is Thursday afternoon open for a chat?"
+   }
+  ],
+  "id": 22
+ },
+ {
+  "source": "written",
+  "decision": "info_not_needed",
+  "found": false,
+  "evidence": "",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Which days are free for the interview?"
+   }
+  ],
+  "id": 23
+ },
+ {
+  "source": "written",
+  "decision": "info_not_needed",
+  "found": false,
+  "evidence": "",
+  "turns": [
+   {
+    "speaker": "recruiter",
+    "text": "Thanks for applying to the Python Developer position at Tech. How many years of Python experience do you have?"
+   },
+   {
+    "speaker": "candidate",
+    "text": "Thanks, but I already accepted another offer."
+   }
+  ],
+  "id": 24
+ }
+]

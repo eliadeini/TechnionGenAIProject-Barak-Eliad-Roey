@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Chroma vector store (built from the job description)
+data/chroma_db/
+
+# Fine-tuning outputs
+models/training_checkpoints/
+models/exit_advisor_merged/
+
+# SQLite calendars: the code creates them on the first run
+*.db

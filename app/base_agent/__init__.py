@@ -1,1 +1,1 @@
-"""Exit Advisor package -- confirms when ending the conversation is appropriate."""
+"""Base agent package -- the BaseAgent class every agent inherits (LLM, prompt, tools, memory, as_tool)."""

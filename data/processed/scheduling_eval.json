@@ -1,0 +1,156 @@
+[
+ {
+  "message":"The payments service of a bank, all in Python. I maintain it for a living.",
+  "correct":"offer Thursday, April 4 at 9 AM, 10 AM or 11 AM",
+  "run 1":"offer Thursday, April 4 at 9 AM, 10 AM or 11 AM",
+  "run 2":"offer Thursday, April 4 at 9 AM, 10 AM or 11 AM",
+  "run 3":"offer Thursday, April 4 at 9 AM, 10 AM or 11 AM"
+ },
+ {
+  "message":"Gladly, I can do next Friday.",
+  "correct":"offer Friday, April 12 at 9 AM, 10 AM or 11 AM",
+  "run 1":"offer Friday, April 12 at 9 AM, 10 AM or 11 AM",
+  "run 2":"offer Friday, April 12 at 9 AM, 10 AM or 11 AM",
+  "run 3":"offer Friday, April 12 at 9 AM, 10 AM or 11 AM"
+ },
+ {
+  "message":"This Friday at 1 PM would be better.",
+  "correct":"agreed Friday, April 5 at 1 PM",
+  "run 1":"agreed Friday, April 5 at 1 PM",
+  "run 2":"agreed Friday, April 5 at 1 PM",
+  "run 3":"agreed Friday, April 5 at 1 PM"
+ },
+ {
+  "message":"The second option is great.",
+  "correct":"agreed Thursday, April 4 at 2 PM",
+  "run 1":"agreed Thursday, April 4 at 2 PM",
+  "run 2":"agreed Thursday, April 4 at 2 PM",
+  "run 3":"agreed Thursday, April 4 at 2 PM"
+ },
+ {
+  "message":"Sunday afternoon is better for me.",
+  "correct":"offer Sunday, April 7 at 12 PM, 1 PM or 2 PM",
+  "run 1":"offer Sunday, April 7 at 12 PM, 1 PM or 2 PM",
+  "run 2":"offer Sunday, April 7 at 12 PM, 1 PM or 2 PM",
+  "run 3":"offer Sunday, April 7 at 12 PM, 1 PM or 2 PM"
+ },
+ {
+  "message":"Tomorrow, but only after 2 PM.",
+  "correct":"offer Thursday, April 4 at 2 PM, 3 PM or 4 PM",
+  "run 1":"offer Thursday, April 4 at 2 PM, 3 PM or 4 PM",
+  "run 2":"offer Thursday, April 4 at 2 PM, 3 PM or 4 PM",
+  "run 3":"offer Thursday, April 4 at 2 PM, 3 PM or 4 PM"
+ },
+ {
+  "message":"April 16 at noon.",
+  "correct":"agreed Tuesday, April 16 at 12 PM",
+  "run 1":"agreed Tuesday, April 16 at 12 PM",
+  "run 2":"agreed Tuesday, April 16 at 12 PM",
+  "run 3":"agreed Tuesday, April 16 at 12 PM"
+ },
+ {
+  "message":"What about the day after tomorrow at 4?",
+  "correct":"agreed Friday, April 5 at 4 PM",
+  "run 1":"agreed Friday, April 5 at 4 PM",
+  "run 2":"agreed Friday, April 5 at 4 PM",
+  "run 3":"agreed Friday, April 5 at 4 PM"
+ },
+ {
+  "message":"I prefer Monday at 3 PM. How long does it take?",
+  "correct":"agreed Monday, April 8 at 3 PM",
+  "run 1":"agreed Monday, April 8 at 3 PM",
+  "run 2":"agreed Monday, April 8 at 3 PM",
+  "run 3":"agreed Monday, April 8 at 3 PM"
+ },
+ {
+  "message":"Thursday is impossible, I'm abroad until the evening.",
+  "correct":"offer Friday, April 5 at 9 AM, 10 AM or 11 AM",
+  "run 1":"offer Friday, April 5 at 9 AM, 10 AM or 11 AM",
+  "run 2":"offer Friday, April 5 at 9 AM, 10 AM or 11 AM",
+  "run 3":"offer Thursday, April 4 at 2 PM, 4 PM or 5 PM"
+ },
+ {
+  "message":"That works.",
+  "correct":"offer Tuesday, April 9 at 9 AM, 10 AM or 11 AM",
+  "run 1":"offer Tuesday, April 9 at 9 AM, 10 AM or 11 AM",
+  "run 2":"offer Tuesday, April 9 at 9 AM, 10 AM or 11 AM",
+  "run 3":"offer Tuesday, April 9 at 9 AM, 10 AM or 11 AM"
+ },
+ {
+  "message":"No, that's all. See you then!",
+  "correct":"agreed Thursday, April 4 at 9 AM",
+  "run 1":"agreed Thursday, April 4 at 9 AM",
+  "run 2":"agreed Thursday, April 4 at 9 AM",
+  "run 3":"agreed Thursday, April 4 at 9 AM"
+ },
+ {
+  "message":"Next week I can only do Tuesday or Thursday, after 4 PM.",
+  "correct":"offer Tuesday, April 9 at 4 PM or 5 PM, or Thursday, April 11 at 4 PM",
+  "run 1":"offer Tuesday, April 9 at 4 PM or 5 PM, or Thursday, April 11 at 4 PM",
+  "run 2":"offer Tuesday, April 9 at 4 PM or 5 PM, or Thursday, April 11 at 4 PM",
+  "run 3":"offer Tuesday, April 9 at 4 PM or 5 PM, or Thursday, April 11 at 4 PM"
+ },
+ {
+  "message":"Tuesday or Thursday, any time after 4 PM.",
+  "correct":"offer Thursday, April 4 at 4 PM or 5 PM, or Tuesday, April 9 at 4 PM",
+  "run 1":"offer Tuesday, April 9 at 4 PM or 5 PM, or Thursday, April 11 at 4 PM",
+  "run 2":"offer Tuesday, April 9 at 4 PM or 5 PM, or Thursday, April 11 at 4 PM",
+  "run 3":"offer Tuesday, April 9 at 4 PM or 5 PM, or Thursday, April 11 at 4 PM"
+ },
+ {
+  "message":"I'm abroad until May 21, can we meet then?",
+  "correct":"offer Tuesday, May 21 at 9 AM, 10 AM or 11 AM",
+  "run 1":"offer Tuesday, May 21 at 9 AM, 10 AM or 11 AM",
+  "run 2":"offer Tuesday, May 21 at 9 AM, 10 AM or 11 AM",
+  "run 3":"offer Tuesday, May 21 at 9 AM, 10 AM or 11 AM"
+ },
+ {
+  "message":"The day after tomorrow at 10 AM.",
+  "correct":"agreed Friday, March 1 at 10 AM",
+  "run 1":"agreed Friday, March 1 at 10 AM",
+  "run 2":"agreed Friday, March 1 at 10 AM",
+  "run 3":"agreed Friday, March 1 at 10 AM"
+ },
+ {
+  "message":"Not on Wednesday, so let's do Thursday.",
+  "correct":"agreed Thursday, May 2 at 11 AM",
+  "run 1":"agreed Thursday, May 2 at 11 AM",
+  "run 2":"agreed Thursday, May 2 at 11 AM",
+  "run 3":"agreed Thursday, May 2 at 11 AM"
+ },
+ {
+  "message":"I'd rather come on Sunday morning. If that is impossible, then Thursday at 4.",
+  "correct":"offer Sunday, April 7 at 9 AM, 10 AM or 11 AM",
+  "run 1":"offer Sunday, April 7 at 9 AM, 10 AM or 11 AM",
+  "run 2":"offer Sunday, April 7 at 9 AM, 10 AM or 11 AM",
+  "run 3":"offer Sunday, April 7 at 9 AM, 10 AM or 11 AM"
+ },
+ {
+  "message":"Four years, mostly Flask. So what happens next?",
+  "correct":"offer Thursday, April 4 at 9 AM, 10 AM or 11 AM",
+  "run 1":"open question",
+  "run 2":"open question",
+  "run 3":"open question"
+ },
+ {
+  "message":"PostgreSQL. Who will be my manager?",
+  "correct":"open question",
+  "run 1":"open question",
+  "run 2":"open question",
+  "run 3":"open question"
+ },
+ {
+  "message":"Please don't write to me again.",
+  "correct":"wants to stop",
+  "run 1":"wants to stop",
+  "run 2":"wants to stop",
+  "run 3":"wants to stop"
+ },
+ {
+  "message":"None so far, to be honest.",
+  "correct":"too early",
+  "run 1":"too early",
+  "run 2":"too early",
+  "run 3":"too early"
+ }
+]

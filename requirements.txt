@@ -1,0 +1,40 @@
+# LLM agents
+langchain==1.2.0
+langchain-classic==1.0.0
+langchain-community==0.4.1
+langchain-core==1.2.5
+langchain-openai==1.1.6
+langchain-text-splitters==1.1.0
+openai==2.14.0
+langgraph==1.0.5
+langgraph-prebuilt==1.0.5
+langgraph-checkpoint==3.0.1
+langgraph-sdk==0.3.1
+
+# Calendar (SQL)
+sqlalchemy==2.1.9
+numpy==2.5.5
+pandas==3.1.1
+pysqlite3-binary==0.5.4.post2 ; sys_platform == "linux" and platform_machine == "x86_64"   # SQLite 3.38+ where the system's is older (streamlit_main.py)
+
+# Info Advisor: the job description in a vector store
+chromadb==1.5.9
+PyPDF2==3.0.1
+
+# Exit Advisor: the local fine-tuned model
+peft==0.22.0
+torch==2.15.0
+transformers==5.24.0
+
+# The app
+python-dotenv==1.2.1
+streamlit==1.67.0
+tzdata==2026.6   # the Israel time zone of the UI (Windows has no time zone files)
+
+# Tests and evaluation (tests/, tests/test_evals.ipynb)
+pytest==9.2.0
+ipykernel==7.4.0
+scikit-learn==1.9.1
+scipy==1.18.1
+matplotlib==3.11.2
+seaborn==0.13.2

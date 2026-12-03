@@ -1,0 +1,5 @@
+# A click during a turn (for example on "Show the agents' work") reruns the page. With fastReruns on, Streamlit
+# starts that rerun at once in a new thread while the turn still runs, and draws the page without the reply.
+# Off, the running script gets the rerun itself after the turn: the page is drawn with the reply.
+[runner]
+fastReruns = false

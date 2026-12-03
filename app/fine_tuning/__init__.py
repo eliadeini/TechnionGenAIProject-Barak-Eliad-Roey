@@ -1,1 +1,1 @@
-"""Offline fine-tuning data preparation for the Exit Advisor."""
+"""Offline fine-tuning of the Exit Advisor: the dataset (build_dataset) and the LoRA training (fine_tune)."""

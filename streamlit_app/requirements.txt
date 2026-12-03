@@ -1,0 +1,35 @@
+# Streamlit Community Cloud reads this file (next to the app) instead of the root requirements.txt.
+# Only what the app runs on, in the versions of the root file, with the CPU build of torch for Linux and Python 3.13
+# (choose Python 3.13 in Advanced settings when deploying).
+# LLM agents
+langchain==1.2.0
+langchain-classic==1.0.0
+langchain-community==0.4.1
+langchain-core==1.2.5
+langchain-openai==1.1.6
+langchain-text-splitters==1.1.0
+openai==2.14.0
+langgraph==1.0.5
+langgraph-prebuilt==1.0.5
+langgraph-checkpoint==3.0.1
+langgraph-sdk==0.3.1
+
+# Calendar (SQL)
+sqlalchemy==2.1.9
+numpy==2.5.5
+pandas==3.1.1
+pysqlite3-binary==0.5.4.post2 ; sys_platform == "linux" and platform_machine == "x86_64"   # a newer SQLite than the cloud's 3.34 (streamlit_main.py)
+
+# Info Advisor: the job description in a vector store
+chromadb==1.5.9
+PyPDF2==3.0.1
+
+# Exit Advisor: the local fine-tuned model
+peft==0.22.0
+torch @ https://download.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp313-cp313-manylinux_2_28_x86_64.whl   # CPU build: the PyPI build on Linux pulls about 3 GB of CUDA libraries
+transformers==5.24.0
+
+# The app
+python-dotenv==1.2.1
+streamlit==1.67.0
+tzdata==2026.6   # the Israel time zone of the UI, also where the system has no time zone files

@@ -1,0 +1,303 @@
+[
+ {
+  "conversation_id": 2,
+  "turn_id": 3,
+  "set": "test",
+  "last_message": "I have three years' experience with Django and Flask.",
+  "label": "continue",
+  "prediction": "schedule",
+  "reply_text": "Thanks for sharing your experience. Could you meet our team lead on Wednesday, May 1 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 2,
+  "turn_id": 5,
+  "set": "test",
+  "last_message": "Could you share more about the company's cloud technologies?",
+  "label": "continue",
+  "prediction": "continue",
+  "reply_text": "The role calls for a working understanding of cloud platforms such as AWS, Google Cloud, or Azure, but the job description doesn’t specify which the team uses. Do you have experience with any of them, and would you like to meet the team?",
+  "advisors": [
+   "info"
+  ],
+  "reasoning": "info: info_needed",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 2,
+  "turn_id": 7,
+  "set": "test",
+  "last_message": "Sounds great! I'd be happy to schedule a meeting",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Could you meet our team lead on Wednesday, May 1 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 2,
+  "turn_id": 9,
+  "set": "test",
+  "last_message": "Tuesday at 10 AM works.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Your interview is confirmed for Tuesday, May 7 at 10 AM.",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: agreed",
+  "needs_human": false,
+  "booked_slot": "2024-05-07 10:00"
+ },
+ {
+  "conversation_id": 3,
+  "turn_id": 3,
+  "set": "test",
+  "last_message": "Sure, I have four years of Python experience and two with SQL.",
+  "label": "continue",
+  "prediction": "schedule",
+  "reply_text": "Great experience! Could you meet our team lead on Thursday, April 11 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 3,
+  "turn_id": 5,
+  "set": "test",
+  "last_message": "Very comfortable, may I ask what technologies does the current stack use?",
+  "label": "continue",
+  "prediction": "continue",
+  "reply_text": "The role calls for Python tools and libraries such as NumPy, SciPy, Pandas, Dask, spaCy, NLTK, scikit-learn, and PyTorch, plus HTML, CSS, JavaScript, and SQL or NoSQL databases. Django, Flask, or Pyramid and cloud platforms are preferred, but the exact current stack isn’t specified; have you worked with any of these tools or frameworks?",
+  "advisors": [
+   "info"
+  ],
+  "reasoning": "info: info_needed",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 3,
+  "turn_id": 7,
+  "set": "test",
+  "last_message": "I would like to set an appointment, does Monday at 3 PM is good.",
+  "label": "end",
+  "prediction": "schedule",
+  "reply_text": "Could you meet our team lead on Monday, April 15 at 2 PM, 3 PM or 4 PM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 4,
+  "turn_id": 3,
+  "set": "test",
+  "last_message": "I've been using Python professionally for five years, mostly for data analysis.",
+  "label": "continue",
+  "prediction": "schedule",
+  "reply_text": "Great experience! Could you meet our team lead on Monday, April 29 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 4,
+  "turn_id": 5,
+  "set": "test",
+  "last_message": "Yes, SQL is a big part of my job. Is the position fully remote or hybrid?",
+  "label": "continue",
+  "prediction": "continue",
+  "reply_text": "The job description doesn’t specify whether the position is fully remote or hybrid, but the recruiter can clarify in the interview. Would you like to meet the team?",
+  "advisors": [
+   "info",
+   "scheduling"
+  ],
+  "reasoning": "info: info_needed; scheduling: open question",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 4,
+  "turn_id": 7,
+  "set": "test",
+  "last_message": "Wednesday at 10 AM works for me.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Your interview is confirmed for Wednesday, May 1 at 10 AM.",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: agreed",
+  "needs_human": false,
+  "booked_slot": "2024-05-01 10:00"
+ },
+ {
+  "conversation_id": 5,
+  "turn_id": 3,
+  "set": "test",
+  "last_message": "I primarily work with Python for backend services.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Could you meet our team lead on Saturday, April 27 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 5,
+  "turn_id": 5,
+  "set": "test",
+  "last_message": "Please remove me from your list. Thanks.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Understood. We’ll remove you from our list. Thanks for letting us know, and take care!",
+  "advisors": [
+   "exit"
+  ],
+  "reasoning": "exit: End",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 7,
+  "turn_id": 3,
+  "set": "test",
+  "last_message": "I have three years' experience with Django and Flask.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Great experience! Could you meet our team lead on Saturday, April 13 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 7,
+  "turn_id": 5,
+  "set": "test",
+  "last_message": "I'm unavailable then; do you have any other times?",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Could you meet our team lead on Saturday, April 13 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 7,
+  "turn_id": 7,
+  "set": "test",
+  "last_message": "Tuesday at 10 AM works.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Your interview is confirmed for Tuesday, April 16 at 10 AM.",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: agreed",
+  "needs_human": false,
+  "booked_slot": "2024-04-16 10:00"
+ },
+ {
+  "conversation_id": 14,
+  "turn_id": 3,
+  "set": "test",
+  "last_message": "Sure, I have four years of Python experience.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Great experience! Could you meet our team lead on Tuesday, April 23 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 14,
+  "turn_id": 5,
+  "set": "test",
+  "last_message": "I can't at that time—I'm busy.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Could you meet our team lead on Tuesday, April 23 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 14,
+  "turn_id": 7,
+  "set": "test",
+  "last_message": "Tuesday at 10 AM works.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Your interview is confirmed for Tuesday, April 23 at 10 AM.",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: agreed",
+  "needs_human": false,
+  "booked_slot": "2024-04-23 10:00"
+ },
+ {
+  "conversation_id": 15,
+  "turn_id": 3,
+  "set": "test",
+  "last_message": "I've been using Python professionally for five years, mostly for ML.",
+  "label": "schedule",
+  "prediction": "schedule",
+  "reply_text": "Great experience! Could you meet our team lead on Sunday, April 28 at 9 AM, 10 AM or 11 AM?",
+  "advisors": [
+   "scheduling"
+  ],
+  "reasoning": "scheduling: offer",
+  "needs_human": false,
+  "booked_slot": null
+ },
+ {
+  "conversation_id": 15,
+  "turn_id": 5,
+  "set": "test",
+  "last_message": "I'm sorry, but I'm no longer interested.",
+  "label": "end",
+  "prediction": "end",
+  "reply_text": "Thanks for letting me know, and best of luck with your search!",
+  "advisors": [
+   "exit"
+  ],
+  "reasoning": "exit: End",
+  "needs_human": false,
+  "booked_slot": null
+ }
+]
