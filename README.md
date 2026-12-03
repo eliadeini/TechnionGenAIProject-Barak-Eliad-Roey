@@ -38,10 +38,14 @@
 
 ## About The Project
 
-> This project demonstrates a simple...<br>
+> An SMS recruiting chatbot for a Python Developer position. A Main Agent talks with the candidate and consults
+> three Advisors as tools: the Scheduling Advisor finds interview slots in the recruiters' SQL calendar, the Info
+> Advisor answers questions about the position from the job description (RAG), and the Exit Advisor, a small local
+> fine-tuned model, says whether the conversation should end. When the candidate agrees to a free slot, the Main
+> Agent books it.<br>
 
 <div style="background: #272822; color: #f8f8f2; padding: 10px; border-radius: 8px;">
-  <b> Technologies:</b> Python, Pandas, NumPy, Matplotlib, OpenAI API
+  <b> Technologies:</b> Python, LangChain, OpenAI API (gpt-6-luna, text-embedding-3-small), Chroma, SQL Server (pyodbc), SQLite, Hugging Face Transformers + PEFT (LoRA), Streamlit
 </div>
 
 ---
@@ -50,33 +54,43 @@
 
 ## Features
 
-- [x] Data loading and cleaning  
-- [x] Data handaling with Pandas & NumPy 
-- [x] Streamlit
-- [x] LangChain
-- [x] Agent Orchestration
-- [x] Modern Python project structure  
-- [x] <span style="color: green; font-weight: bold;">Easy customization</span>  
-- [ ] Cloud deployment _(coming soon!)_  
+- [x] Main Agent with the three Advisors as tools (`BaseAgent.as_tool`)
+- [x] Scheduling Advisor: function calling (Sched / Don't Sched); the model reads the wish, SQL decides what is free
+- [x] Info Advisor: RAG over the job description PDF (embeddings in Chroma, cosine distance)
+- [x] Exit Advisor: Qwen2.5-0.5B-Instruct with a LoRA adapter, run locally (End / Stay)
+- [x] Booking in the recruiters' calendar (`dbo.Schedule` of db_Tech.sql) by the Main Agent
+- [x] Streamlit chat with a registration form
+- [ ] Cloud deployment (the calendar is a SQL Server database)
 
 ---
 <br></br>
 
 
 ##  Getting Started
-Explain how to get started with the project...
 
 ### Prerequisites
 
-- Python >= 3.8
-- pip
+- Python >= 3.11 (tested on 3.13), pip
+- SQL Server with the `Tech` database of `db_Tech.sql`, and the "ODBC Driver 17 for SQL Server"
+- An OpenAI API key
+- About 3 GB of free memory for the local Exit Advisor model (it downloads Qwen2.5-0.5B-Instruct from Hugging Face on the first run)
 
 ### Installation
 
 ```bash
-git clone https://github.com/yourusername/python-project.git
-cd python-project
+git clone https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey.git
+cd TechnionGenAIProject-Barak-Eliad-Roey
+python -m venv .venv
+.venv\Scripts\activate        # Linux / macOS: source .venv/bin/activate
 pip install -r requirements.txt
+```
+
+Create a `.env` file in the project folder (it is in `.gitignore`):
+
+```text
+OPENAI_API_KEY=sk-...
+# only if the Tech database is not on (localdb)\MSSQLLocalDB, e.g. a local SQL Server:
+TECH_DB_CONNECTION_STRING=DRIVER={ODBC Driver 17 for SQL Server};SERVER=localhost;DATABASE=Tech;Trusted_Connection=yes;
 ```
 
 ---
@@ -85,28 +99,29 @@ pip install -r requirements.txt
 
 ## Usage
 
-```python
-from python_project import pp
-
-result = pp.my_function()
-print(result)
+```bash
+streamlit run streamlit_app/streamlit_main.py
 ```
+
+The sidebar sets the time of the next SMS: now by default, or a day in 2024 for the time of the course's
+conversations. db_Tech.sql holds the days of 2024 only, so when the app starts the Scheduling Advisor adds to
+`dbo.Schedule` the days up to a year from today, by the same rules (it only inserts rows, and only when less than
+30 days are left).
 
 ### Or run the CLI:
 
 ```bash
-python main.py
+python -m app.main
 ```
 
----
-<br></br>
+### Tests
 
+```bash
+python -m pytest -q
+```
 
-## Screenshots
-
-<p float="left">
-  <img src="https://mir-s3-cdn-cf.behance.net/project_modules/max_1200/e50214173218977.648c4882a75d6.gif"  width="400"/>
-</p>
+The tests need no API key, no internet and no SQL Server: the Advisors get fake models, and the calendar search
+runs on a calendar built in SQLite by the rules of db_Tech.sql.
 
 ---
 <br></br>
@@ -115,14 +130,12 @@ python main.py
 ## Code Examples
 
 ```python
-import pandas as pd
-from openai import OpenAI
+from datetime import datetime
+from app.main import handle_message
 
-client = OpenAI(api_key="your_api_key_here") # Replace with your actual API key or use environment variable
-
-# Load data
-df = pd.read_csv('data/dataset.csv')
-
+decision = handle_message("candidate-1", "Hi, I have 4 years of Python and I build Django APIs at work.",
+                          datetime(2024, 4, 3, 15, 12))
+print(decision.action.value, decision.reply_text)   # an AgentDecision of app/schemas.py
 ```
 
 ---
@@ -132,18 +145,40 @@ df = pd.read_csv('data/dataset.csv')
 ## Project Structure
 
 ```text
-python-project/
-├── data/
-│   └── dataset.csv
-├── python_project/
-│   ├── __init__.py
-│   └── python_project.py
-├── tests/
-│   └── test.py
-├── main.py
-├── requirements.txt
-└── README.md
+app/
+├── main.py                     # handle_message: the conversation store, the Advisors and the MainAgent
+├── advisors_common.py          # what the Advisors share: AdvisorAgent (a BaseAgent), result fields, ConversationStore
+├── base_agent/base_agent.py    # BaseAgent: an agent that can be another agent's tool (as_tool)
+├── main_agent/main_agent.py    # MainAgent: routes to the Advisors and books the agreed slot
+├── scheduling_advisor/         # the Scheduling Advisor, its prompt and the calendar search
+├── info_advisor/               # the Info Advisor, its prompt and the RAG (Chroma)
+├── exit_advisor/               # the Exit Advisor: the local fine-tuned model
+├── tools/calendar_tools.py     # the SQL Server calendar: book_slot
+├── schemas.py                  # AgentDecision and the Advisors' results
+└── consts.py                   # DEFAULT_MODEL
+data/Python Developer Job Description.pdf
+models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor
+streamlit_app/streamlit_main.py
+tests/test_advisors.py
+NOTES_FOR_THE_AGENTS.md         # review notes on base_agent and main_agent
 ```
+
+### How the Advisors work
+
+- **Every Advisor reads the whole conversation.** `app/main.py` keeps each session's turns (the format of
+  sms_conversations.json) in a `ConversationStore`; an Advisor called as a tool reads its session from there,
+  not only the question the Main Agent wrote.
+- **Scheduling Advisor.** The model only translates the candidate's wish into arguments of one of two functions
+  (`sched` or `dont_sched`). It never sees the calendar: one SQL query finds the three free slots nearest to the
+  wish, or confirms the exact slot the candidate agreed to. Every search reads the current slots of
+  `dbo.Schedule` (the same table `book_slot` writes) and runs the query on a copy in memory. When the candidate
+  agreed to a free slot, the result has `confirmed=True` with `confirmed_date` and `confirmed_time`, and the Main
+  Agent books it. A first message gets times only if it describes the candidate's work with Python.
+- **Info Advisor.** The job description is split into chunks, embedded with `text-embedding-3-small` and kept in
+  Chroma (outside the repository, in `~/.cache/recruiting-chatbot`; `CHROMA_DIR` changes it). The model searches
+  it as a tool and answers only from what it found.
+- **Exit Advisor.** Qwen2.5-0.5B-Instruct with a LoRA adapter trained on the training conversations of
+  sms_conversations.json and on synthetic examples, run locally. It answers End or Stay.
 
 ---
 <br></br>
@@ -152,9 +187,9 @@ python-project/
 ## To-Do List
 
 - [x] Initial project setup
-- [x] Add python_project module
-- [ ] Improve documentation
-- [ ] Add web interface
+- [x] The three Advisors, the Main Agent, the Streamlit UI
+- [ ] The evaluation notebook (Accuracy, Confusion Matrix) on this version of the Main Agent
+- [ ] See NOTES_FOR_THE_AGENTS.md: what the Main Agent needs before the whole system runs on gpt-6-luna
 
 
 ---
