@@ -8,22 +8,26 @@ in app.main_agent / app.advisors.
 """
 
 # TODO: from app.config import ...
-# TODO: from app.memory import ...
-# TODO: from app.advisors.exit_advisor import ExitAdvisor
-# TODO: from app.advisors.scheduling_advisor import SchedulingAdvisor
-# TODO: from app.advisors.info_advisor import InfoAdvisor
+# TODO: from app.exit_advisor.exit_advisor import ExitAdvisor
+# TODO: from app.scheduling_advisor.scheduling_advisor import SchedulingAdvisor
+# TODO: from app.info_advisor.info_advisor import InfoAdvisor
 # TODO: from app.main_agent.main_agent import MainAgent
 
 
-def handle_message(session_id: str, text: str):
+def handle_message(session_id: str, text: str, timestamp):
     """Handle one turn of the conversation for `session_id`.
+
+    `timestamp` is when `text` was sent -- Streamlit's "now" for live use,
+    or a turn's timestamp_utc when replaying sms_conversations.json for
+    evaluation. Passed straight through to MainAgent.handle_turn, which
+    needs it for the Scheduling Advisor's relative-date inference.
 
     Returns an AgentDecision (see app.schemas) with the chosen action
     (continue / end / schedule) and the reply text to send back.
     """
     # TODO: construct the advisors + MainAgent (or receive them via
-    # dependency injection) and delegate to MainAgent's classify-then-route
-    # flow, passing it the message history for this session_id.
+    # dependency injection) and delegate to MainAgent.handle_turn(session_id,
+    # text, timestamp).
     raise NotImplementedError
 
 

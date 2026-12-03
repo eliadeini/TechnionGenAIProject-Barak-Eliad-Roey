@@ -7,6 +7,7 @@ against the labeled actions in sms_conversations.json (Accuracy / Confusion
 Matrix) without brittle text parsing.
 """
 
+from datetime import date, time
 from enum import Enum
 from typing import Optional
 
@@ -53,9 +54,14 @@ class SchedulingAdvisorResult(AdvisorResult):
     done), and False while still proposing/negotiating times (maps to
     Action.SCHEDULE). Per sms_conversations.json, these are genuinely
     different turns, not the same outcome.
+
+    confirmed_date/confirmed_time are set only when confirmed is True --
+    MainAgent.handle_turn needs them to actually book the slot in the SQL DB.
     """
 
     confirmed: bool
+    confirmed_date: Optional[date] = None
+    confirmed_time: Optional[time] = None
 
 
 class InfoAdvisorResult(AdvisorResult):

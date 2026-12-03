@@ -50,7 +50,7 @@ class BaseAgent:
         config = {"configurable": {"session_id": session_id}}
         return self.runnable.invoke({"input": question}, config=config)["output"]
 
-    def as_tool(self, name: str, description: str, get_session_id=None):
+    def as_tool(self, name: str, description: str, get_session_id=None, get_timestamp=None):
         """Expose this agent as a tool that another agent can call.
 
         `get_session_id` is a zero-arg callable returning the *caller's*
@@ -58,8 +58,17 @@ class BaseAgent:
         this is how a tool-call, which only exposes `question` to the LLM,
         still ends up scoped to the right candidate's conversation instead
         of every call sharing one "default" memory bucket.
+
+        `get_timestamp` is a zero-arg callable returning the current
+        message's timestamp -- only meaningful for the Scheduling Advisor,
+        which needs to infer relative dates ("next Friday") from the time
+        the conversation took place, per the spec. Folded into the question
+        text itself, since a tool's exposed argument schema can't include
+        anything beyond what the LLM is meant to fill in.
         """
         def run(question: str) -> str:
             session_id = get_session_id() if get_session_id else "default"
+            if get_timestamp:
+                question = f"[Message timestamp: {get_timestamp().isoformat()}] {question}"
             return self.ask(question, session_id=session_id)
         return StructuredTool.from_function(func=run, name=name, description=description)
