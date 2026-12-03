@@ -45,7 +45,7 @@
 > Agent books it.<br>
 
 <div style="background: #272822; color: #f8f8f2; padding: 10px; border-radius: 8px;">
-  <b> Technologies:</b> Python, LangChain, OpenAI API (gpt-6-luna, text-embedding-3-small), Chroma, SQL Server (pyodbc), SQLite, Hugging Face Transformers + PEFT (LoRA), Streamlit
+  <b> Technologies:</b> Python, LangChain, OpenAI API (gpt-6-luna, text-embedding-3-small), Chroma, SQL Server (pyodbc), SQLite, Hugging Face Transformers + TRL (SFT) + PEFT (LoRA), Streamlit
 </div>
 
 ---
@@ -57,7 +57,7 @@
 - [x] Main Agent with the three Advisors as tools (`BaseAgent.as_tool`)
 - [x] Scheduling Advisor: function calling (Sched / Don't Sched); the model reads the wish, SQL decides what is free
 - [x] Info Advisor: RAG over the job description PDF (embeddings in Chroma, cosine distance)
-- [x] Exit Advisor: Qwen2.5-0.5B-Instruct with a LoRA adapter, run locally (End / Stay)
+- [x] Exit Advisor: Qwen2.5-0.5B-Instruct fine-tuned with SFT (TRL) and LoRA (PEFT), run locally (End / Stay)
 - [x] Booking in the recruiters' calendar (`dbo.Schedule` of db_Tech.sql) by the Main Agent
 - [x] Streamlit chat with a registration form
 - [ ] Cloud deployment (the calendar is a SQL Server database)
@@ -123,6 +123,17 @@ python -m pytest -q
 The tests need no API key, no internet and no SQL Server: the Advisors get fake models, and the calendar search
 runs on a calendar built in SQLite by the rules of db_Tech.sql.
 
+### Fine-tuning the Exit Advisor
+
+```bash
+python -m app.fine_tuning.fine_tune          # train (SFT + LoRA, on the CPU), save the adapter, run the eval
+python -m app.fine_tuning.fine_tune eval     # the eval only: the base model vs the fine-tuned model
+```
+
+Training takes about 70 minutes on a CPU (no GPU needed) and about 4 GB of memory. The eval prints the accuracy,
+the confusion matrix and the mistakes of each model, and saves the confusion matrix images in
+`~/.cache/recruiting-chatbot/exit_training`.
+
 ---
 <br></br>
 
@@ -153,6 +164,7 @@ app/
 ├── scheduling_advisor/         # the Scheduling Advisor, its prompt and the calendar search
 ├── info_advisor/               # the Info Advisor, its prompt and the RAG (Chroma)
 ├── exit_advisor/               # the Exit Advisor: the local fine-tuned model
+├── fine_tuning/                # fine_tune.py (SFT with TRL + LoRA, and the eval) and its JSONL train / test files
 ├── tools/calendar_tools.py     # the SQL Server calendar: book_slot
 ├── schemas.py                  # AgentDecision and the Advisors' results
 └── consts.py                   # DEFAULT_MODEL
@@ -177,8 +189,17 @@ NOTES_FOR_THE_AGENTS.md         # review notes on base_agent and main_agent
 - **Info Advisor.** The job description is split into chunks, embedded with `text-embedding-3-small` and kept in
   Chroma (outside the repository, in `~/.cache/recruiting-chatbot`; `CHROMA_DIR` changes it). The model searches
   it as a tool and answers only from what it found.
-- **Exit Advisor.** Qwen2.5-0.5B-Instruct with a LoRA adapter trained on the training conversations of
-  sms_conversations.json and on synthetic examples, run locally. It answers End or Stay.
+- **Exit Advisor.** Qwen2.5-0.5B-Instruct, fine-tuned locally with Supervised Fine-Tuning (TRL's `SFTTrainer`)
+  and LoRA (PEFT: `r=16`, `lora_alpha=32`, `lora_dropout=0.05`, `target_modules="all-linear"`; 10 epochs,
+  batch size 4, learning rate 2e-4). It answers End or Stay.
+  - Data (JSONL, the `messages` format): `app/fine_tuning/exit_train.jsonl` has 122 rows, the decision points of
+    8 conversations of sms_conversations.json and 98 synthetic rows. `exit_test.jsonl` has the 20 decision points
+    of the 7 other conversations, never used in training (the split is by conversation).
+  - Only the adapter is saved (`models/exit_advisor_lora`, the A and B matrices). When the advisor loads, it merges
+    the adapter into the base model (`merge_and_unload`) and answers through a `text-generation` pipeline, with
+    the same system prompt the model was trained with.
+  - Eval on the 20 test rows, the same grader for both models: base model 65% (it answered Stay every time),
+    fine-tuned model 100% (End 7/7, Stay 13/13).
 
 ---
 <br></br>

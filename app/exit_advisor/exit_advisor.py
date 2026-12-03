@@ -5,8 +5,8 @@ uninterested candidates (e.g. already found a job) are not unnecessarily
 followed up with. Backed by a fine-tuned model trained to detect conversation
 scenarios that are expected to conclude.
 
-The model is a local Qwen2.5-0.5B with our LoRA adapter: it runs on the CPU and costs
-nothing per message. Like the other advisors it inherits BaseAgent: LocalExitModel wraps
+The model is a local Qwen2.5-0.5B-Instruct with our LoRA adapter, trained with TRL's SFTTrainer
+(app/fine_tuning/fine_tune.py): it runs on the CPU and costs nothing per message. Like the other advisors it inherits BaseAgent: LocalExitModel wraps
 the fine-tuned model as a LangChain chat model, so it runs through the same AgentExecutor.
 """
 import os
@@ -39,16 +39,33 @@ def normalize(text):
     return text.strip()
 
 
-def predict(model, tokenizer, text):
-    """One greedy answer for one conversation. Used by the advisor, the fine-tuning code and the evaluation."""
-    import torch
+def load_pipeline(adapter_dir=EXIT_ADAPTER_DIR):
+    """The model as a text-generation pipeline, as in the lesson. adapter_dir=None = the base model (the baseline).
 
+    The adapter is kept separate (a few MB in Git) and merged into the base model here with merge_and_unload(),
+    so the pipeline runs a normal model. The base model download is pinned to one revision."""
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
+    from transformers.utils import logging
+
+    logging.set_verbosity_error()
+    torch.set_num_threads(min(8, os.cpu_count() or 1))
+    tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL_ID, revision=BASE_MODEL_REVISION)
+    # EXIT_DTYPE=bfloat16 needs less memory (measured on Windows: about 2.5 GB -> 1.6 GB), for small hosts
+    dtype = getattr(torch, os.getenv("EXIT_DTYPE", "float32"))
+    model = AutoModelForCausalLM.from_pretrained(BASE_MODEL_ID, revision=BASE_MODEL_REVISION, dtype=dtype)
+    if adapter_dir is not None:
+        from peft import PeftModel
+        model = PeftModel.from_pretrained(model, str(adapter_dir)).merge_and_unload()
+    return pipeline("text-generation", model=model.eval(), tokenizer=tokenizer)
+
+
+def predict(pipe, text):
+    """One greedy answer for one conversation. Used by the advisor and by the eval in app/fine_tuning/fine_tune.py.
+    The system message must be IDENTICAL to the one in the training file (app/fine_tuning/exit_train.jsonl)."""
     messages = [{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": text}]
-    prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    inputs = tokenizer(prompt, return_tensors="pt", add_special_tokens=False)
-    with torch.no_grad():
-        output = model.generate(**inputs, max_new_tokens=5, do_sample=False, temperature=None, top_p=None, top_k=None)
-    return normalize(tokenizer.decode(output[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True))
+    output = pipe(messages, max_new_tokens=5, do_sample=False)
+    return normalize(output[0]["generated_text"][-1]["content"])
 
 
 class LocalExitModel(BaseChatModel):
@@ -73,35 +90,22 @@ class ExitAdvisor(AdvisorAgent):
         """adapter_dir=None loads the base model without fine-tuning (the baseline).
         predict: tests pass a function text -> label instead of loading the model."""
         self.adapter_dir = adapter_dir
-        self.model = self.tokenizer = None
+        self.pipe = None
         self._predict = predict
         super().__init__(tools=[], system_prompt=INSTRUCTIONS, use_memory=False, llm=LocalExitModel(advisor=self),
                          memory=memory)
 
     def _load(self):
-        import torch
-        from transformers import AutoModelForCausalLM, AutoTokenizer
-        from transformers.utils import logging
-
-        logging.set_verbosity_error()
-        torch.set_num_threads(min(8, os.cpu_count() or 1))
-        tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL_ID, revision=BASE_MODEL_REVISION)
-        # EXIT_DTYPE=bfloat16 needs less memory (measured on Windows: about 2.5 GB -> 1.6 GB), for small hosts
-        dtype = getattr(torch, os.getenv("EXIT_DTYPE", "float32"))
-        model = AutoModelForCausalLM.from_pretrained(BASE_MODEL_ID, revision=BASE_MODEL_REVISION, dtype=dtype)
-        if self.adapter_dir is not None:
-            from peft import PeftModel
-            model = PeftModel.from_pretrained(model, str(self.adapter_dir)).merge_and_unload()
-        # set only now: if the adapter failed to load, the next call tries again instead of using the base model
-        self.tokenizer, self.model = tokenizer, model.eval()
+        # set only when it loaded: if the adapter failed to load, the next call tries again instead of using the base model
+        self.pipe = load_pipeline(self.adapter_dir)
 
     def predict_text(self, text):
         """One greedy answer for one conversation."""
         if self._predict:
             return self._predict(text)
-        if self.model is None:
+        if self.pipe is None:
             self._load()   # loaded on the first call, so the app starts fast
-        return predict(self.model, self.tokenizer, text)
+        return predict(self.pipe, text)
 
     def ask(self, question, session_id="default"):
         """The Main Agent's tool call (as_tool): decides from the complete conversation of the session."""

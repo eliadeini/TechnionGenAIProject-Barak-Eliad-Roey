@@ -37,6 +37,9 @@ pandas==3.1.1
 peft==0.22.0
 torch==2.15.0
 transformers==5.24.0
+trl==1.13.0                       # SFTTrainer: fine-tuning the Exit Advisor (app/fine_tuning/fine_tune.py)
+datasets==5.0.1                   # load_dataset for the JSONL training file
+seaborn==0.13.2                   # the confusion matrix heatmap of the eval
 
 # .env loading (app/advisors_common.py)
 python-dotenv==1.2.1

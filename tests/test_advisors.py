@@ -1,5 +1,6 @@
 """Tests of the three Advisors, the calendar search and the RAG. No API key, no internet, no SQL Server.
 Run:  python -m pytest -q"""
+import json
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -11,7 +12,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app import schemas
 from app.advisors_common import BaseAgent, ConversationStore, InfoAdvisorResult, SchedulingAdvisorResult
-from app.exit_advisor.exit_advisor import ExitAdvisor
+from app.exit_advisor.exit_advisor import INSTRUCTIONS, ExitAdvisor, predict
+from app.fine_tuning import fine_tune
 from app.info_advisor import info_advisor
 from app.info_advisor.info_advisor import InfoAdvisor
 from app.scheduling_advisor.scheduling_advisor import ScheduleDB, SchedulingAdvisor, list_dates, slots_text
@@ -363,3 +365,28 @@ def test_without_a_store_the_question_is_the_conversation():
     advisor = ExitAdvisor(predict=lambda text: seen.append(text) or "Stay")
     advisor.ask("Please stop texting me", session_id="s")
     assert seen == ["Candidate: Please stop texting me"]
+
+
+# ---------- the fine-tuning data of the Exit Advisor (app/fine_tuning) ----------
+def test_the_training_file_has_the_advisors_system_prompt_and_no_test_rows():
+    train = [json.loads(line) for line in open(fine_tune.TRAIN_FILE, encoding="utf-8") if line.strip()]
+    test = fine_tune.load_test_data()
+    assert len(train) == 122 and len(test) == 20
+    # the system message the model was trained with must be IDENTICAL to the one the advisor sends
+    assert all(row["messages"][0] == {"role": "system", "content": INSTRUCTIONS} for row in train)
+    assert {row["messages"][2]["content"] for row in train} == {"End", "Stay"} == {i["correct_label"] for i in test}
+    # never use test data during training: no test conversation, and no test row's text, is in the training file
+    assert not {row["messages"][1]["content"] for row in train} & {i["conversation_text"] for i in test}
+
+
+def test_predict_reads_the_last_message_of_the_pipeline_output():
+    calls = []
+
+    def pipe(messages, **kwargs):   # the shape a text-generation pipeline returns for chat messages
+        calls.append((messages, kwargs))
+        return [{"generated_text": messages + [{"role": "assistant", "content": " end."}]}]
+
+    assert predict(pipe, "Candidate: I found a job") == "End"
+    messages, kwargs = calls[0]
+    assert messages == [{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": "Candidate: I found a job"}]
+    assert kwargs == {"max_new_tokens": 5, "do_sample": False}
