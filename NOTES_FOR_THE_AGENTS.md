@@ -57,7 +57,11 @@ database of db_Tech.sql):
 
 7. **Prompt order.** `BaseAgent` puts `agent_scratchpad` before the user message. The Advisors use the user message
    first (`AdvisorAgent` in `app/advisors_common.py`): with the scratchpad first, an earlier version of this
-   project saw the model call the same tool again in the same turn. Worth checking for the MainAgent too.
+   project saw the model call the same tool again in the same turn. Measured for the MainAgent on 3.12 (gpt-6-luna,
+   note 1 applied at run time, the booking turn: the candidate accepts the first offered slot): with the scratchpad
+   first, 3 of 4 runs booked the slot and then sent the candidate "Agent stopped due to max iterations."; with the
+   user message first (the same prompt object, the two placeholders swapped at run time), 0 of 3. A small sample, but
+   the failure is visible to the candidate. Suggested: `messages += [("user", "{input}"), MessagesPlaceholder(variable_name="agent_scratchpad")]`.
 
 8. **One turn at a time.** `handle_turn` keeps the session in `self.current_session_id`, so two turns at the same
    time (two Streamlit users) would mix sessions. `app/main.py` runs one turn at a time with a lock.
