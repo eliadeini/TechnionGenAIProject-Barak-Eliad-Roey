@@ -1,0 +1,32 @@
+# LLM / agent framework
+langchain
+langchain-openai
+langchain-core
+openai
+
+# Structured outputs (app/schemas.py)
+pydantic
+
+# Vector store for the Info Advisor's RAG over the job description
+chromadb
+langchain-chroma
+
+# SQL connectivity for the Scheduling Advisor / app/tools/calendar_tools.py
+# (db_Tech.sql is SQL Server/T-SQL -- requires the "ODBC Driver 17 for SQL
+# Server" to be installed separately, pyodbc doesn't bundle it)
+pyodbc
+
+# .env loading (app/config.py)
+python-dotenv
+
+# Streamlit UI (streamlit_app/)
+streamlit
+
+# Evaluation notebook (tests/test_evals.ipynb -- Accuracy, Confusion Matrix)
+scikit-learn
+matplotlib
+pandas
+jupyter
+
+# Tests (tests/test_main.py)
+pytest

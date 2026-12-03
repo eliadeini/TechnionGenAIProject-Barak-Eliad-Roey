@@ -6,14 +6,9 @@ answer directly (for small/basic questions) or call the relevant Advisor
 tool, which routes to that Advisor to do the real work.
 """
 
-from langchain_openai import ChatOpenAI
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.tools import tool
-from langchain.agents import create_openai_tools_agent, AgentExecutor
-from langchain_community.chat_message_histories import ChatMessageHistory
-from langchain_core.runnables.history import RunnableWithMessageHistory
 from base_agent import BaseAgent
 from schemas import Action, AgentDecision
+from tools.calendar_tools import book_slot
 
 # TODO: from app.config import ...
 
@@ -22,27 +17,46 @@ class MainAgent(BaseAgent):
     """Single LLM + tool-calling agent that consults the Advisors as tools."""
 
     def __init__(self, exit_advisor, scheduling_advisor, info_advisor):
+        self.exit_advisor = exit_advisor
+        self.scheduling_advisor = scheduling_advisor
+        self.info_advisor = info_advisor
+
+        # Set per-turn in handle_turn; read by the tool closures below so
+        # each Advisor call is scoped to the current candidate's session
+        # (both for memory and for get_last_result), instead of every call
+        # sharing one "default" bucket.
+        self.current_session_id = None
+
+        # Set per-turn in handle_turn; only the Scheduling Advisor's tool
+        # reads this -- it's the one that needs to infer relative dates
+        # ("next Friday") from the time the conversation took place.
+        self.current_timestamp = None
+
         tools = [
             info_advisor.as_tool(
                 name="ask_knowledge_base",
                 description="Use for any question about the company: services, policies, job descriptions. "
                             "Pass the user's question and its context (history), so the Info Advisor will "
                             "give a full and correct answer.",
+                get_session_id=lambda: self.current_session_id,
             ),
             scheduling_advisor.as_tool(
                 name="schedule_appointment",
                 description="Use when the user wants to book an appointment. Pass the full request, "
                             "including any preferred date mentioned anywhere in the conversation.",
+                get_session_id=lambda: self.current_session_id,
+                get_timestamp=lambda: self.current_timestamp,
             ),
             exit_advisor.as_tool(
                 name="decide_whether_to_finish_conversation",
-                description="Use every time you need to decide if the conversation with the user should be" \
+                description="Use every time you need to decide if the conversation with the user should be "
                             "ended, and how to end it.",
-            )
+                get_session_id=lambda: self.current_session_id,
+            ),
         ]
         super().__init__(
             tools=tools,
-            system_prompt="You are the main agent of a company's chatbot system. The system was built in order to " \
+            system_prompt="You are the main agent of a company's chatbot system. The system was built in order to "
                           "manage recruiting for open jobs at the company."
                           "People that would like to apply to the company, will start a conversation with you."
                           "Your goal is to give them the information they ask, and to schedule an interview. For that "
@@ -52,60 +66,24 @@ class MainAgent(BaseAgent):
                           "2. Schedule Advisor that handles the scheduling itself: finds available dates, offers some other"
                           "   possible dates if needed, notifies the interviewer about the date that was set for him."
                           "3. Exist Advisor that will help you decide whether to end the conversation or not.",
-            **kwargs
         )
-    
-    def _build_tools(self):
-        """Wrap each Advisor as a tool the main LLM can call directly.
 
-        Each tool is a thin proxy to the matching Advisor's method -- the
-        LLM decides whether/when to call it; the Advisor does the real work.
-
-        TODO: an Advisor's method currently expects the full `conversation`,
-        but a tool call only gives you the LLM-extracted argument below
-        (e.g. `question`, `preferred_time`, `reason`). Decide how to get the
-        actual conversation history in here too (e.g. close over
-        self._get_history(session_id), or have handle_turn pass session_id
-        through some other way).
-        """
-
-
-        @tool("info_advisor")
-        def info_advisor_tool(question: str) -> str:
-            """Consult the Info Advisor to answer a candidate question about the position.
-               The Info Advisors will fetch data about the company or about certain jobs from a Data Base,
-               using """
-            return self.info_advisor.answer(question).reply_text
-
-        @tool("scheduling_advisor")
-        def scheduling_advisor_tool(preferred_time: str) -> str:
-            """Consult the Scheduling Advisor to propose/validate interview slots."""
-            return self.scheduling_advisor.propose_slots(preferred_time).reply_text
-
-        @tool("exit_advisor")
-        def exit_advisor_tool(reason: str) -> str:
-            """Consult the Exit Advisor to confirm whether ending the conversation is appropriate."""
-            return self.exit_advisor.evaluate(reason).reply_text
-
-        return [info_advisor_tool, scheduling_advisor_tool, exit_advisor_tool]
-
-    def _get_history(self, session_id):
-        if session_id not in self._history_store:
-            self._history_store[session_id] = ChatMessageHistory()
-        return self._history_store[session_id]
-
-    def handle_turn(self, session_id, text):
+    def handle_turn(self, session_id, text, timestamp):
         """Handle one turn of the conversation for `session_id`. It handles only conversations that started
         by the user, and not responses of other agents.
 
-        TODO:
-        - Read `consulted_with` (SCHEDULING / INFO / EXIT / None) back out
-          of the model's output to derive the final Action -- this is what
-          keeps evaluation against sms_conversations.json clean even though
-          an LLM, not fixed Python logic, is choosing the routing.
-        - Package the result into the final AgentDecision (action,
-          reply_text, reasoning) and return it.
+        `timestamp` is when `text` was sent (a datetime) -- e.g. from
+        Streamlit's "now" for live use, or a turn's timestamp_utc when
+        replaying sms_conversations.json for evaluation. Needed so the
+        Scheduling Advisor can infer relative dates ("next Friday") from
+        when the conversation actually took place, not real wall-clock time.
         """
+        # Make the current session_id/timestamp available to the
+        # Advisor-tool closures built in __init__ -- neither can be a direct
+        # tool argument, since that's not something the LLM should be
+        # filling in itself.
+        self.current_session_id = session_id
+        self.current_timestamp = timestamp
 
         # Send the candidate's message to the LLM. It decides itself,
         # based on self.prompt + the bound tools, whether to answer directly
@@ -135,7 +113,15 @@ class MainAgent(BaseAgent):
         # is labeled "end", not "schedule".
         if consulted_with == "schedule_appointment":
             result = self.scheduling_advisor.get_last_result(session_id)
-            action = Action.END if result.confirmed else Action.SCHEDULE
+            if result.confirmed:
+                # The candidate just approved a specific slot the Scheduling
+                # Advisor proposed. Per the spec, it's the MAIN AGENT that
+                # "proceeds to schedule... confirming date and time" -- so
+                # this is where the booking actually gets written.
+                book_slot(result.confirmed_date, result.confirmed_time)
+                action = Action.END
+            else:
+                action = Action.SCHEDULE
         elif consulted_with == "decide_whether_to_finish_conversation":
             result = self.exit_advisor.get_last_result(session_id)
             action = Action.END if result.should_end else Action.CONTINUE
