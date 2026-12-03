@@ -88,6 +88,7 @@ class SchedulingAdvisor(BaseAgent):
         self.memory = memory   # the ConversationStore of the system (app.memory); the Main Agent shares its own
         self._needs_key = llm is None
         self._now, self._booked = None, None   # set by propose_slots before every call: the tools read them
+        self._allow_agreement = True
         super().__init__(tools=self._build_tools(), system_prompt=PROMPT_FILE.read_text(encoding="utf-8"),
                          use_memory=False, llm=llm or get_llm(), tool_choice="required")
         self.executor.max_iterations = 5
@@ -113,9 +114,10 @@ class SchedulingAdvisor(BaseAgent):
         return SchedulingAdvisorResult(decision="Don't Sched", status="too early",
                                        reason="first message: no Python experience yet, ask about it before times")
 
-    def make_tools(self, now, booked=None):
+    def make_tools(self, now, booked=None, *, allow_agreement=True):
         """The tools for a conversation at `now` (the notebooks show their schema)."""
         self._now, self._booked = now, booked
+        self._allow_agreement = allow_agreement
         return self.tools
 
     def _build_tools(self):
@@ -131,7 +133,8 @@ class SchedulingAdvisor(BaseAgent):
             hours - one hour that suits the candidate [HH:MM], or a range [first hour, last hour].
             refused - the days (YYYY-MM-DD) and the times (YYYY-MM-DD HH:MM) that the candidate turned down.
             question - true if the last message also asks something about the position, the company or the interview (not its time)."""
-            result = self.find_slots(self._now, days, hours, refused, agreed, reason, self._booked)
+            result = self.find_slots(self._now, days, hours, refused, agreed and self._allow_agreement,
+                                     reason, self._booked)
             result.question = question
             return result
 
@@ -151,7 +154,10 @@ class SchedulingAdvisor(BaseAgent):
         if self._needs_key:
             check_api_key()
         now = conversation_time(conversation)
-        self.make_tools(now, booked)
+        # A bare integer outside the clock-hour range cannot select a time, even if the model supplied one.
+        number = conversation[-1]["text"].strip().lstrip("0")
+        outside_clock_range = number.isascii() and number.isdecimal() and (len(number) > 2 or int(number) > 23)
+        self.make_tools(now, booked, allow_agreement=not outside_clock_range)
         # return_direct=True: the function the model called ends the run, and its result is the answer.
         # A text (a wrong argument, too many steps) is not an answer
         result = self.runnable.invoke({"input": format_history(conversation), "now": f"{now:%A %Y-%m-%d %H:%M}",

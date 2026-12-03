@@ -54,7 +54,7 @@ class InfoAdvisor(BaseAgent):
         return InfoAdvisorResult(
             reply_text=advice.get("next_message", ""),
             decision=advice.get("decision", "info_not_needed"),
-            found=bool(advice.get("found", False)),
+            found=advice.get("found") or False,
             answer=advice.get("answer", ""),
             sources=[str(observation) for _, observation in result["intermediate_steps"]],
         )

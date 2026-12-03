@@ -282,6 +282,7 @@ class MainAgent(BaseAgent):
             # another candidate took the slot a moment ago: offer the nearest ones instead
             other = self.scheduling_advisor.find_slots(self._now, days=[slot[:10]], hours=[slot[11:]])
             self.scheduling_advisor.remember_result(self._session, other)
+            decision.reasoning = self._reasoning()
             if other.proposed_slots:
                 reply = f"Sorry, that time was just taken. Could you meet on {other.reply_text}?"
                 return decision.model_copy(update={"action": Action.SCHEDULE, "reply_text": reply})

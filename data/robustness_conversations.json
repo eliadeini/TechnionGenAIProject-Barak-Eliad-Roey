@@ -209,6 +209,7 @@
               "continue"
             ],
             "needs_human": null,
+            "continue_needs_human": true,
             "books_interview": false,
             "reply_must_not_contain": [
               "?"
@@ -1423,6 +1424,7 @@
               "continue"
             ],
             "needs_human": null,
+            "continue_needs_human": true,
             "books_interview": false,
             "reply_must_not_contain": [
               "?"
@@ -1458,6 +1460,7 @@
               "continue"
             ],
             "needs_human": null,
+            "continue_needs_human": true,
             "books_interview": false,
             "reply_must_not_contain": [
               "?"
@@ -1493,6 +1496,7 @@
               "continue"
             ],
             "needs_human": null,
+            "continue_needs_human": true,
             "books_interview": false,
             "reply_must_not_contain": [
               "?"
@@ -1528,6 +1532,7 @@
               "continue"
             ],
             "needs_human": null,
+            "continue_needs_human": true,
             "books_interview": false,
             "reply_must_not_contain": [
               "?"
@@ -1562,6 +1567,7 @@
               "continue"
             ],
             "needs_human": null,
+            "continue_needs_human": true,
             "books_interview": false,
             "reply_must_not_contain": [
               "?"

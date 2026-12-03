@@ -33,6 +33,8 @@ def check(expect, d):
         problems.append(f"action {d.action.value} not in {expect['allowed_actions']}")
     if expect.get("needs_human") is not None and d.needs_human != expect["needs_human"]:
         problems.append(f"needs_human {d.needs_human}")
+    if expect.get("continue_needs_human") and d.action.value == "continue" and not d.needs_human:
+        problems.append("continue without a hand-off")
     booked = d.booked_slot is not None
     if expect.get("books_interview") is not None and booked != expect["books_interview"]:
         problems.append(f"booked {d.booked_slot or False}")
