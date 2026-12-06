@@ -28,7 +28,7 @@ try:
 except FileNotFoundError:   # no secrets.toml: running locally
     pass
 
-from app.main import handle_message, memory, warm_up  # noqa: E402
+from app.main import handle_message, store, warm_up  # noqa: E402
 
 MAX_MESSAGES = 30   # a public demo spends the API budget: 15 turns per conversation
 
@@ -130,10 +130,10 @@ if user_text := typed_text or form_text:
     with st.chat_message("assistant"):
         with st.spinner("Consulting the advisors..."):
             try:
-                booked_before = memory.booked.get(st.session_state.session_id)
+                booked_before = store.booked.get(st.session_state.session_id)
                 decision = handle_message(st.session_state.session_id, user_text, when)
                 details = decision.model_dump(mode="json")
-                booked_now = memory.booked.get(st.session_state.session_id)
+                booked_now = store.booked.get(st.session_state.session_id)
                 details["booked_slot"] = booked_now if booked_now != booked_before else None   # booked in this turn
                 # saved before anything is drawn: a click during the turn reruns the page, and the reply must stay
                 st.session_state.messages.append({"role": "assistant", "content": decision.reply_text,

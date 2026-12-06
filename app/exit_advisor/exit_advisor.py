@@ -89,12 +89,16 @@ class ExitAdvisor(AdvisorAgent):
         super().__init__(tools=[], system_prompt=INSTRUCTIONS, use_memory=False, llm=LocalExitModel(advisor=self),
                          memory=memory)
 
+    def load_model(self):
+        """Loads the fine-tuned model now (app.main.warm_up); otherwise the first answer loads it."""
+        if self._predict is None and self.pipe is None:   # stays None if loading fails, so the next call tries again
+            self.pipe = load_pipeline(self.adapter_dir)
+
     def predict_text(self, text):
-        """One greedy answer for one conversation. The model loads on the first call, so the app starts fast."""
+        """One greedy answer for one conversation."""
         if self._predict:
             return self._predict(text)
-        if self.pipe is None:   # stays None if loading fails, so the next call tries again
-            self.pipe = load_pipeline(self.adapter_dir)
+        self.load_model()
         return predict(self.pipe, text)
 
     def ask(self, question, session_id="default"):

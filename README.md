@@ -203,9 +203,10 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
   agreed to a free slot, the result has `confirmed=True` with `confirmed_date` and `confirmed_time`, and the Main
   Agent books it. A first message gets times only if it describes the candidate's work with Python.
 - **Info Advisor.** Offline, separately from the chatbot, `app/embedding/embedding.py` splits the job description
-  into chunks, embeds them with `text-embedding-3-small` and keeps them in Chroma (outside the repository, in
-  `~/.cache/recruiting-chatbot`; `CHROMA_DIR` changes it). The Info Advisor's model searches that collection as a
-  tool and answers only from what it found.
+  into chunks with LangChain's `RecursiveCharacterTextSplitter` and keeps them in Chroma, which embeds them with
+  `OpenAIEmbeddings` (`text-embedding-3-small`), outside the repository in `~/.cache/recruiting-chatbot`
+  (`CHROMA_DIR` changes it). The Info Advisor's model searches that collection as a tool
+  (`search_position_and_company`) and answers only from what it found.
 - **Exit Advisor.** Qwen2.5-0.5B-Instruct, fine-tuned locally with Supervised Fine-Tuning (TRL's `SFTTrainer`)
   and LoRA (PEFT: `r=16`, `lora_alpha=32`, `lora_dropout=0.05`, `target_modules="all-linear"`; 10 epochs,
   batch size 4, learning rate 2e-4). It answers End or Stay.

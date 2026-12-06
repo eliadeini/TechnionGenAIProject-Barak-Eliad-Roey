@@ -24,22 +24,23 @@ class ConversationStore:
         self.turns(session_id).append({"speaker": speaker, "text": text, "timestamp_utc": f"{time:%Y-%m-%dT%H:%M:%S}Z"})
 
 
-memory = ConversationStore()   # every Advisor reads the whole conversation of its session from here
+store = ConversationStore()   # every Advisor reads the whole conversation of its session from here
 _agent = None
-_lock = threading.Lock()       # one turn at a time: the Main Agent keeps the session of the current turn in itself
+_lock = threading.Lock()      # one turn at a time: the Main Agent keeps the session of the current turn in itself
 
 
 def build():
     """The Advisors and the MainAgent, built once per process."""
     global _agent
     if _agent is None:
-        _agent = MainAgent(ExitAdvisor(memory=memory), SchedulingAdvisor(memory=memory), InfoAdvisor(memory=memory))
+        _agent = MainAgent(ExitAdvisor(memory=store), SchedulingAdvisor(memory=store), InfoAdvisor(memory=store))
     return _agent
 
 
 def warm_up():
-    """Builds the agents and loads the local Exit Advisor model, so the first SMS does not wait for it."""
-    build().exit_advisor.predict_text("Candidate: hi")
+    """Builds the agents and loads the local Exit Advisor model before the first SMS, so the first candidate does not
+    wait for the loading."""
+    build().exit_advisor.load_model()
 
 
 def handle_message(session_id: str, text: str, timestamp):
@@ -49,18 +50,18 @@ def handle_message(session_id: str, text: str, timestamp):
         agent = build()
         for advisor in (agent.exit_advisor, agent.scheduling_advisor, agent.info_advisor):
             advisor.new_turn(session_id)   # an answer of the previous turn is not an answer of this one
-        memory.add(session_id, "candidate", text, timestamp)
+        store.add(session_id, "candidate", text, timestamp)
         try:
             decision = agent.handle_turn(session_id, text, timestamp)
         except Exception:
-            memory.turns(session_id).pop()   # the turn failed: the candidate can send the message again
+            store.turns(session_id).pop()   # the turn failed: the candidate can send the message again
             raise
-        memory.add(session_id, "recruiter", decision.reply_text, timestamp)
+        store.add(session_id, "recruiter", decision.reply_text, timestamp)
 
         # the slot the Main Agent booked in this turn stays this candidate's, also if they write again
         result = agent.scheduling_advisor.get_last_result(session_id)
         if decision.action.value == "end" and result is not None and result.confirmed:
-            memory.booked[session_id] = f"{result.confirmed_date} {result.confirmed_time:%H:%M}"
+            store.booked[session_id] = f"{result.confirmed_date} {result.confirmed_time:%H:%M}"
         return decision
 
 

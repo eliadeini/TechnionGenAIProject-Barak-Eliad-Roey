@@ -1,13 +1,15 @@
-"""The offline embedding step, separate from the chatbot: the job description PDF is split into chunks, embedded with
-OpenAI and stored in Chroma. Run it once from the project root, before the app:
+"""The offline embedding step, separate from the chatbot: the job description PDF is split into chunks by LangChain's
+text splitter and stored in Chroma, which embeds them with OpenAI (OpenAIEmbeddings). Run it once from the project
+root, before the app:
     python -m app.embedding.embedding
 The Info Advisor only searches the stored collection (retrieve in app/info_advisor/info_advisor.py)."""
 import os
 from pathlib import Path
 
-import chromadb
 from dotenv import load_dotenv
-from openai import OpenAI
+from langchain_chroma import Chroma
+from langchain_openai import OpenAIEmbeddings
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from PyPDF2 import PdfReader
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,7 +19,8 @@ JOB_PDF = ROOT / "data" / "Python Developer Job Description.pdf"
 # outside the repository
 CHROMA_DIR = Path(os.getenv("CHROMA_DIR", Path.home() / ".cache" / "recruiting-chatbot" / "chroma_db"))
 EMBEDDING_MODEL = "text-embedding-3-small"
-COLLECTION_NAME = "job_description"
+COLLECTION_NAME = "position_and_company"   # the job description; documents about the company can be added to it
+SPLITTER = RecursiveCharacterTextSplitter(chunk_size=400, chunk_overlap=80)
 
 
 def read_pdf_text():
@@ -26,42 +29,23 @@ def read_pdf_text():
     return "\n".join(line for line in lines if line)
 
 
-def split_text(text, chunk_size=400, overlap=80):
-    """Chunks of at most chunk_size characters, cut between words. Each chunk starts with the last words of the
-    previous one, at most overlap characters."""
-    chunks, current = [], []
-    for word in text.split():
-        if current and len(" ".join(current + [word])) > chunk_size:
-            chunks.append(" ".join(current))
-            while current and len(" ".join(current)) > overlap:
-                current.pop(0)
-        current.append(word)
-    if current:
-        chunks.append(" ".join(current))
-    return chunks
-
-
-def embed(texts, client=None):
-    """The chunks here, and the question in the Info Advisor, are embedded with the same model."""
-    response = (client or OpenAI()).embeddings.create(model=EMBEDDING_MODEL, input=texts)
-    return [item.embedding for item in response.data]
-
-
-def open_collection(chroma_dir=CHROMA_DIR):
+def open_store(chroma_dir=CHROMA_DIR, embeddings=None):
+    """The collection in Chroma. The chunks here and the question in the Info Advisor are embedded by the same
+    OpenAIEmbeddings model; tests pass fake embeddings."""
     # Chroma's default space is l2; the lesson compares embeddings with cosine distance
-    chroma = chromadb.PersistentClient(path=str(chroma_dir))
-    return chroma.get_or_create_collection(name=COLLECTION_NAME, configuration={"hnsw": {"space": "cosine"}})
+    return Chroma(collection_name=COLLECTION_NAME, persist_directory=str(chroma_dir),
+                  embedding_function=embeddings or OpenAIEmbeddings(model=EMBEDDING_MODEL),
+                  collection_configuration={"hnsw": {"space": "cosine"}})
 
 
-def build_collection(client=None, chroma_dir=CHROMA_DIR):
-    """The job description in Chroma. Embeds the chunks only when the collection is empty: the folder keeps them."""
-    collection = open_collection(chroma_dir)
-    if not collection.count():
-        documents = split_text(read_pdf_text())
-        collection.add(documents=documents, embeddings=embed(documents, client),
-                       ids=[f"chunk_{i}" for i in range(len(documents))])
-    return collection
+def build_store(chroma_dir=CHROMA_DIR, embeddings=None):
+    """The job description in Chroma. Adds the chunks only when the collection is empty: the folder keeps them."""
+    store = open_store(chroma_dir, embeddings)
+    if not store.get(limit=1)["ids"]:
+        chunks = SPLITTER.split_text(read_pdf_text())
+        store.add_texts(chunks, ids=[f"chunk_{i}" for i in range(len(chunks))])
+    return store
 
 
 if __name__ == "__main__":
-    print(f"{build_collection().count()} chunks of {JOB_PDF.name} in {CHROMA_DIR}")
+    print(f"{len(build_store().get()['ids'])} chunks of {JOB_PDF.name} in {CHROMA_DIR}")

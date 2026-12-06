@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -13,6 +14,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from app import schemas
 from app.advisors_common import BaseAgent
 from app.embedding import embedding
+from app.exit_advisor import exit_advisor as exit_module
 from app.exit_advisor.exit_advisor import INSTRUCTIONS, ExitAdvisor, predict
 from app.fine_tuning import fine_tune
 from app.info_advisor.info_advisor import InfoAdvisor, InfoAdvisorResult, retrieve
@@ -256,43 +258,42 @@ def test_slots_text():
 WORDS = ["python", "sql", "javascript", "salary", "django"]
 
 
-class FakeEmbeddings:
-    """Stands in for client.embeddings.create: one dimension per keyword."""
+class FakeEmbeddings(Embeddings):
+    """Stands in for OpenAIEmbeddings: one dimension per keyword."""
 
-    def create(self, model, input):
-        vectors = [[float(w in text.lower()) + 0.01 for w in WORDS] for text in input]
-        return SimpleNamespace(data=[SimpleNamespace(embedding=v) for v in vectors])
+    def embed_documents(self, texts):
+        return [[float(w in text.lower()) + 0.01 for w in WORDS] for text in texts]
 
-
-FAKE_CLIENT = SimpleNamespace(embeddings=FakeEmbeddings())
+    def embed_query(self, text):
+        return self.embed_documents([text])[0]
 
 
 def test_pdf_is_read_and_split():
     text = embedding.read_pdf_text()
-    chunks = embedding.split_text(text)
+    chunks = embedding.SPLITTER.split_text(text)
     assert "Python" in text and len(chunks) > 3
     assert all(len(c) <= 400 for c in chunks)
 
 
 def test_collection_uses_cosine_and_returns_closest(tmp_path, monkeypatch):
     chunks = ["We use SQL databases", "Strong Python skills", "Salary is discussed in the interview"]
-    monkeypatch.setattr(embedding, "split_text", lambda text: chunks)
-    collection = embedding.build_collection(client=FAKE_CLIENT, chroma_dir=tmp_path)
-    assert collection.configuration_json["hnsw"]["space"] == "cosine"
-    assert collection.count() == 3
-    embedding.build_collection(client=FAKE_CLIENT, chroma_dir=tmp_path)
-    assert collection.count() == 3   # a second build does not add the chunks again
-    (best, distance), *_ = retrieve("Do I need SQL?", k=2, client=FAKE_CLIENT, collection=collection)
+    monkeypatch.setattr(embedding, "SPLITTER", SimpleNamespace(split_text=lambda text: chunks))
+    store = embedding.build_store(chroma_dir=tmp_path, embeddings=FakeEmbeddings())
+    assert store._collection.configuration_json["hnsw"]["space"] == "cosine"
+    assert len(store.get()["ids"]) == 3
+    embedding.build_store(chroma_dir=tmp_path, embeddings=FakeEmbeddings())
+    assert len(store.get()["ids"]) == 3   # a second build does not add the chunks again
+    (best, distance), *_ = retrieve("Do I need SQL?", k=2, store=store)
     assert best == "We use SQL databases" and 0 <= distance < 0.1
 
 
 def test_search_before_the_offline_embedding_says_what_to_run(tmp_path):
     with pytest.raises(RuntimeError, match="python -m app.embedding.embedding"):
-        retrieve("Do I need SQL?", client=FAKE_CLIENT, collection=embedding.open_collection(tmp_path))
+        retrieve("Do I need SQL?", store=embedding.open_store(tmp_path, FakeEmbeddings()))
 
 
 def test_answer_calls_the_search_tool_and_keeps_the_sources():
-    llm = fake_llm(call("search_job_description", query="SQL"),
+    llm = fake_llm(call("search_position_and_company", query="SQL"),
                    AIMessage(content='{"decision": "info_needed", "found": true, "answer": "SQL is required", '
                                      '"next_message": "Yes, SQL is required. Have you used it?"}'))
     advisor = InfoAdvisor(llm=llm, retriever=lambda q, k: [("We use SQL databases", 0.02)])
@@ -305,7 +306,7 @@ def test_answer_calls_the_search_tool_and_keeps_the_sources():
 
 
 def test_info_advisor_parses_a_string_false_as_false():
-    llm = fake_llm(call("search_job_description", query="on-call"),
+    llm = fake_llm(call("search_position_and_company", query="on-call"),
                    AIMessage(content='{"decision": "info_needed", "found": "false", "answer": "", '
                                      '"next_message": "The recruiter can answer that. Anything else?"}'))
     advisor = InfoAdvisor(llm=llm, retriever=lambda query, k: [("We develop software in Python.", 0.1)])
@@ -354,6 +355,15 @@ def test_without_a_store_the_question_is_the_conversation():
     advisor = ExitAdvisor(predict=lambda text: seen.append(text) or "Stay")
     advisor.ask("Please stop texting me", session_id="s")
     assert seen == ["Candidate: Please stop texting me"]
+
+
+def test_warm_up_loads_the_exit_model_once(monkeypatch):
+    loads = []
+    monkeypatch.setattr(exit_module, "load_pipeline", lambda adapter_dir: loads.append(adapter_dir) or "pipe")
+    monkeypatch.setattr(exit_module, "predict", lambda pipe, text: "Stay")
+    advisor = ExitAdvisor()
+    advisor.load_model()
+    assert advisor.predict_text("Candidate: hi") == "Stay" and len(loads) == 1
 
 
 def test_the_training_file_has_the_advisors_system_prompt_and_no_test_rows():
