@@ -11,18 +11,20 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app import schemas
-from app.advisors_common import BaseAgent, ConversationStore, InfoAdvisorResult, SchedulingAdvisorResult
+from app.advisors_common import BaseAgent
+from app.embedding import embedding
 from app.exit_advisor.exit_advisor import INSTRUCTIONS, ExitAdvisor, predict
 from app.fine_tuning import fine_tune
-from app.info_advisor import info_advisor
-from app.info_advisor.info_advisor import InfoAdvisor
-from app.scheduling_advisor.scheduling_advisor import ScheduleDB, SchedulingAdvisor, list_dates, slots_text
+from app.info_advisor.info_advisor import InfoAdvisor, InfoAdvisorResult, retrieve
+from app.main import ConversationStore
+from app.scheduling_advisor.scheduling_advisor import (ScheduleDB, SchedulingAdvisor, SchedulingAdvisorResult, list_dates,
+                                                       slots_text)
 
 
-# ---------- the fake chat model: it plays a fixed list of answers instead of calling OpenAI ----------
 class FakeLLM(BaseChatModel):
-    answers: list      # the AIMessages it returns, one per call: a text or a tool call
-    seen: list = []    # the messages of every call, to check what the model was given
+    """Plays a fixed list of answers (a text or a tool call each) instead of calling OpenAI, and keeps what it saw."""
+    answers: list
+    seen: list = []
 
     @property
     def _llm_type(self):
@@ -37,13 +39,14 @@ def fake_llm(*answers):
     return FakeLLM(answers=list(answers))
 
 
-# ---------- Scheduling Advisor and the calendar ----------
+def call(name, **args):
+    """An answer of the model that calls the tool `name`."""
+    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": f"call_{name}"}])
+
+
+# ---------- the calendar (SQL) ----------
 NOW = datetime(2024, 4, 3, 15, 12)   # Wednesday
 NOW_TEXT = "2024-04-03 15:12"
-
-
-def call(name, **args):
-    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": f"call_{name}"}])
 
 
 @pytest.fixture
@@ -53,23 +56,21 @@ def db(tmp_path):
     db.engine.dispose()
 
 
-# ---------- calendar (SQL) ----------
-
-def test_calendar_has_no_monday_and_saturday(db):
-    dates = pd.read_sql("SELECT DISTINCT date FROM Schedule", con=db.engine)["date"]
-    assert set(pd.to_datetime(dates).dt.day_name()) == {"Sunday", "Tuesday", "Wednesday", "Thursday", "Friday"}
-
-
-def test_first_message_gets_times_only_with_python_work(db):
-    first = [{"speaker": "candidate", "text": "Hi, let's have an interview tomorrow at 9AM", "timestamp_utc": "2024-04-03T15:12:00Z"}]
-    assert SchedulingAdvisor(fake_llm(AIMessage(content="No")), db).first_message(first).status == "too early"
-    assert SchedulingAdvisor(fake_llm(AIMessage(content="yes")), db).first_message(first) is None
-    answered = [{"speaker": "recruiter", "text": "What have you built with Python?"}] + first
-    assert SchedulingAdvisor(fake_llm(), db).first_message(answered) is None   # not the first message: no question
+@pytest.fixture
+def calendar():
+    db = ScheduleDB()
+    db.create(all_free=True)
+    yield db
+    db.engine.dispose()
 
 
 def search(db, *args, **kwargs):
     return db.get_next_three_dates(NOW_TEXT, *args, **kwargs)["slot"].tolist()
+
+
+def test_calendar_has_no_monday_and_saturday(db):
+    dates = pd.read_sql("SELECT DISTINCT date FROM Schedule", con=db.engine)["date"]
+    assert set(pd.to_datetime(dates).dt.day_name()) == {"Sunday", "Tuesday", "Wednesday", "Thursday", "Friday"}
 
 
 def test_three_slots_never_in_the_past(db):
@@ -128,27 +129,31 @@ def advise(db, answer, booked=None):
     return advice, llm
 
 
-def test_agreed_time_is_validated_by_sql(db):
+def test_first_message_gets_times_only_with_python_work(db):
+    first = [{"speaker": "candidate", "text": "Hi, let's have an interview tomorrow at 9AM", "timestamp_utc": "2024-04-03T15:12:00Z"}]
+    assert SchedulingAdvisor(fake_llm(AIMessage(content="No")), db).first_message(first).status == "too early"
+    assert SchedulingAdvisor(fake_llm(AIMessage(content="yes")), db).first_message(first) is None
+    answered = [{"speaker": "recruiter", "text": "What have you built with Python?"}] + first
+    assert SchedulingAdvisor(fake_llm(), db).first_message(answered) is None   # not the first message: no question
+
+
+@pytest.mark.parametrize("question", [False, True])   # True: "the first one works, what's the office address?"
+def test_agreed_time_is_validated_by_sql(db, question):
     free = search(db, ["2024-04-05"], ["10:00"])[0]
-    advice, _ = advise(db, call("sched", reason="", agreed=True, days=[free[:10]], hours=[free[11:]]))
-    assert advice.status == "agreed" and advice.proposed_slots == [free] and not advice.question
+    advice, _ = advise(db, call("sched", reason="", agreed=True, days=[free[:10]], hours=[free[11:]], question=question))
+    assert advice.status == "agreed" and advice.proposed_slots == [free] and advice.question == question
 
 
-def test_agreed_time_with_a_question(db):
-    # "the first one works, what's the office address?": the Main Agent answers before it books
-    advice, _ = advise(db, call("sched", reason="", agreed=True, days=["2024-04-04"], hours=["09:00"], question=True))
-    assert advice.status == "agreed" and advice.question
-
-
-def test_agreed_time_that_is_taken_gets_three_options(db):
-    advice, _ = advise(db, call("sched", reason="", agreed=True, days=["2024-04-08"], hours=["15:00"]))   # there are no Mondays
-    assert advice.status == "not available" and len(advice.proposed_slots) == 3
-
-
-def test_wish_that_is_not_free(db):
-    free, closed = "2024-04-12", "2024-04-08"   # there are no Mondays
-    assert advise(db, call("sched", reason="", agreed=False, days=[free]))[0].status == "offer"
-    assert advise(db, call("sched", reason="", agreed=False, days=[closed]))[0].status == "not available"
+@pytest.mark.parametrize("args, status", [
+    ({"agreed": False, "days": ["2024-04-12"]}, "offer"),
+    ({"agreed": False, "days": ["2024-04-08"]}, "not available"),                     # there are no Mondays
+    ({"agreed": True, "days": ["2024-04-08"], "hours": ["15:00"]}, "not available"),  # an agreed time that is taken
+    ({"agreed": False}, "offer"),                                                     # no wish: from tomorrow
+])
+def test_status_of_the_wish(db, args, status):
+    advice, _ = advise(db, call("sched", reason="", **args))
+    assert advice.status == status and len(advice.proposed_slots) == 3 and not advice.question
+    assert all(s >= "2024-04-04" for s in advice.proposed_slots)
 
 
 def test_day_without_an_hour_is_never_agreed(db):
@@ -163,12 +168,9 @@ def test_order_of_days_and_hours_does_not_matter(db):
     assert advice.status == "offer" and advice.proposed_slots[0] == "2024-04-04 09:00"
 
 
-def test_hour_without_the_zero(db):
+def test_hours_without_the_zero(db):
     advice, _ = advise(db, call("sched", reason="", agreed=True, days=["2024-04-04"], hours=["9:00"]))
     assert advice.status == "agreed" and advice.proposed_slots == ["2024-04-04 09:00"]
-
-
-def test_refused_hour_without_the_zero(db):
     advice, _ = advise(db, call("sched", reason="", agreed=False, days=["2024-04-04"], hours=["09:00"], refused=["2024-04-04 9:00"]))
     assert "2024-04-04 09:00" not in advice.proposed_slots
 
@@ -180,9 +182,7 @@ def test_thanks_after_the_booking(db):
     thanks = call("sched", reason="", agreed=True, days=[slot[:10]], hours=[slot[11:]])
     advice, _ = advise(db, thanks, booked=slot)
     assert advice.status == "agreed" and advice.proposed_slots == [slot]
-
-    # the same time is not available for another candidate
-    advice, _ = advise(db, thanks)
+    advice, _ = advise(db, thanks)   # another candidate
     assert advice.status == "not available" and slot not in advice.proposed_slots
 
 
@@ -194,15 +194,6 @@ def test_half_an_hour_is_not_a_slot(db):
 def test_wrong_argument_does_not_stop_the_program(db):
     advice, _ = advise(db, call("sched", reason="", agreed="maybe", days="Friday"))
     assert advice == SchedulingAdvisorResult() and advice.decision == "No answer"
-
-
-def test_no_wish_means_from_tomorrow(db):
-    advice, _ = advise(db, call("sched", reason="", agreed=False))
-    assert advice.status == "offer" and all(s >= "2024-04-04" for s in advice.proposed_slots)
-
-
-def test_no_free_slots(db):
-    assert SchedulingAdvisor(None, db).find_slots(datetime(2024, 12, 31, 18, 0)).status == "no free slots"
 
 
 def test_time_that_was_turned_down_can_be_chosen_later(db):
@@ -221,6 +212,30 @@ def test_the_model_gets_the_time_of_the_conversation(db):
     system_prompt = llm.seen[0][0].content
     assert "Wednesday 2024-04-03 15:12" in system_prompt
     assert "Friday 2024-04-12 (next week)" in system_prompt
+
+
+def test_no_free_slots(db):
+    assert SchedulingAdvisor(None, db).find_slots(datetime(2024, 12, 31, 18, 0)).status == "no free slots"
+
+
+def test_agreed_slot_is_confirmed_with_its_date_and_time(db):
+    advisor = SchedulingAdvisor(fake_llm(), db)
+    result = advisor.find_slots(NOW, ["2024-04-04"], ["10:00"], agreed=True)
+    assert result.confirmed and result.status == "agreed"
+    assert (result.confirmed_date, result.confirmed_time) == (datetime(2024, 4, 4).date(), datetime(2024, 4, 4, 10).time())
+    offer = advisor.find_slots(NOW, ["2024-04-05"], ["09:00", "12:00"])
+    assert not offer.confirmed and offer.confirmed_date is None
+
+
+def test_bare_number_outside_clock_range_is_never_confirmed(calendar):
+    choice = call("sched", reason="Chose noon", agreed=True, days=["2024-04-04"], hours=["12:00"])
+    scheduling = SchedulingAdvisor(fake_llm(choice, choice), calendar)
+    history = [{"speaker": "candidate", "text": "Seven years of Python.", "timestamp_utc": "2024-04-03T15:00:00Z"},
+               {"speaker": "recruiter", "text": "Could you meet on Thursday, April 4 at 11 AM or 12 PM?",
+                "timestamp_utc": "2024-04-03T15:05:00Z"}]
+    for text, confirmed in (("42", False), ("12", True)):
+        turn = {"speaker": "candidate", "text": text, "timestamp_utc": "2024-04-03T15:12:00Z"}
+        assert scheduling.propose_slots(history + [turn]).confirmed == confirmed
 
 
 def test_the_week_starts_on_sunday():
@@ -253,39 +268,49 @@ FAKE_CLIENT = SimpleNamespace(embeddings=FakeEmbeddings())
 
 
 def test_pdf_is_read_and_split():
-    text = info_advisor.read_pdf_text()
-    chunks = info_advisor.split_text(text)
+    text = embedding.read_pdf_text()
+    chunks = embedding.split_text(text)
     assert "Python" in text and len(chunks) > 3
     assert all(len(c) <= 400 for c in chunks)
 
 
 def test_collection_uses_cosine_and_returns_closest(tmp_path, monkeypatch):
     chunks = ["We use SQL databases", "Strong Python skills", "Salary is discussed in the interview"]
-    monkeypatch.setattr(info_advisor, "split_text", lambda text: chunks)
-    collection = info_advisor.build_collection(client=FAKE_CLIENT, chroma_dir=tmp_path)
+    monkeypatch.setattr(embedding, "split_text", lambda text: chunks)
+    collection = embedding.build_collection(client=FAKE_CLIENT, chroma_dir=tmp_path)
     assert collection.configuration_json["hnsw"]["space"] == "cosine"
     assert collection.count() == 3
-    info_advisor.build_collection(client=FAKE_CLIENT, chroma_dir=tmp_path)
+    embedding.build_collection(client=FAKE_CLIENT, chroma_dir=tmp_path)
     assert collection.count() == 3   # a second build does not add the chunks again
-    (best, distance), *_ = info_advisor.retrieve("Do I need SQL?", k=2, client=FAKE_CLIENT, collection=collection)
+    (best, distance), *_ = retrieve("Do I need SQL?", k=2, client=FAKE_CLIENT, collection=collection)
     assert best == "We use SQL databases" and 0 <= distance < 0.1
 
 
+def test_search_before_the_offline_embedding_says_what_to_run(tmp_path):
+    with pytest.raises(RuntimeError, match="python -m app.embedding.embedding"):
+        retrieve("Do I need SQL?", client=FAKE_CLIENT, collection=embedding.open_collection(tmp_path))
+
+
 def test_answer_calls_the_search_tool_and_keeps_the_sources():
-    llm = FakeLLM(answers=[
-        AIMessage(content="", tool_calls=[{"name": "search_job_description", "args": {"query": "SQL"}, "id": "call_1"}]),
-        AIMessage(content='{"decision": "info_needed", "found": true, "answer": "SQL is required", '
-                          '"next_message": "Yes, SQL is required. Have you used it?"}'),
-    ])
+    llm = fake_llm(call("search_job_description", query="SQL"),
+                   AIMessage(content='{"decision": "info_needed", "found": true, "answer": "SQL is required", '
+                                     '"next_message": "Yes, SQL is required. Have you used it?"}'))
     advisor = InfoAdvisor(llm=llm, retriever=lambda q, k: [("We use SQL databases", 0.02)])
-    result = advisor.answer([
-        {"speaker": "recruiter", "text": "How many years of Python?"},
-        {"speaker": "candidate", "text": "Four. Do I need SQL?"},
-    ])
+    result = advisor.answer([{"speaker": "recruiter", "text": "How many years of Python?"},
+                             {"speaker": "candidate", "text": "Four. Do I need SQL?"}])
     assert isinstance(result, InfoAdvisorResult)
     assert result.decision == "info_needed" and result.found
     assert result.reply_text.startswith("Yes, SQL")
     assert "We use SQL databases" in result.sources[0]
+
+
+def test_info_advisor_parses_a_string_false_as_false():
+    llm = fake_llm(call("search_job_description", query="on-call"),
+                   AIMessage(content='{"decision": "info_needed", "found": "false", "answer": "", '
+                                     '"next_message": "The recruiter can answer that. Anything else?"}'))
+    advisor = InfoAdvisor(llm=llm, retriever=lambda query, k: [("We develop software in Python.", 0.1)])
+    result = advisor.answer("Candidate: Is there an on-call rotation?")
+    assert result.decision == "info_needed" and result.found is False
 
 
 # ---------- the Advisors inside the skeleton ----------
@@ -300,43 +325,7 @@ def test_advisors_are_base_agents_and_results_are_the_skeleton_classes():
     assert tool.name == "decide_whether_to_finish_conversation" and "question" in tool.args
 
 
-def test_agreed_slot_is_confirmed_with_its_date_and_time(db):
-    result = SchedulingAdvisor(fake_llm(), db).find_slots(NOW, ["2024-04-04"], ["10:00"], agreed=True)
-    assert result.confirmed and result.status == "agreed"
-    assert (result.confirmed_date, result.confirmed_time) == (datetime(2024, 4, 4).date(), datetime(2024, 4, 4, 10).time())
-    offer = SchedulingAdvisor(fake_llm(), db).find_slots(NOW, ["2024-04-05"], ["09:00", "12:00"])
-    assert not offer.confirmed and offer.confirmed_date is None
-
-
-@pytest.fixture
-def calendar():
-    db = ScheduleDB()
-    db.create(all_free=True)
-    yield db
-    db.engine.dispose()
-
-
-def test_bare_number_outside_clock_range_is_never_confirmed(calendar):
-    choice = call("sched", reason="Chose noon", agreed=True, days=["2024-04-04"], hours=["12:00"])
-    scheduling = SchedulingAdvisor(fake_llm(choice, choice), calendar)
-    history = [{"speaker": "candidate", "text": "Seven years of Python.", "timestamp_utc": "2024-04-03T15:00:00Z"},
-               {"speaker": "recruiter", "text": "Could you meet on Thursday, April 4 at 11 AM or 12 PM?",
-                "timestamp_utc": "2024-04-03T15:05:00Z"}]
-    def turn(text):
-        return history + [{"speaker": "candidate", "text": text, "timestamp_utc": "2024-04-03T15:12:00Z"}]
-    assert not scheduling.propose_slots(turn("42")).confirmed
-    assert scheduling.propose_slots(turn("12")).confirmed
-
-
-def test_info_advisor_parses_a_string_false_as_false():
-    llm = fake_llm(
-        AIMessage(content="", tool_calls=[{"name": "search_job_description", "args": {"query": "on-call"}, "id": "c1"}]),
-        AIMessage(content='{"decision": "info_needed", "found": "false", "answer": "", '
-                          '"next_message": "The recruiter can answer that. Anything else?"}'))
-    advisor = InfoAdvisor(llm=llm, retriever=lambda query, k: [("We develop software in Python.", 0.1)])
-    result = advisor.answer("Candidate: Is there an on-call rotation?")
-    assert result.decision == "info_needed" and result.found is False
-
+# ---------- Exit Advisor ----------
 
 def test_exit_advisor_reads_the_whole_conversation_of_its_session():
     seen = []
@@ -367,15 +356,13 @@ def test_without_a_store_the_question_is_the_conversation():
     assert seen == ["Candidate: Please stop texting me"]
 
 
-# ---------- the fine-tuning data of the Exit Advisor (app/fine_tuning) ----------
 def test_the_training_file_has_the_advisors_system_prompt_and_no_test_rows():
     train = [json.loads(line) for line in open(fine_tune.TRAIN_FILE, encoding="utf-8") if line.strip()]
     test = fine_tune.load_test_data()
     assert len(train) == 122 and len(test) == 20
-    # the system message the model was trained with must be IDENTICAL to the one the advisor sends
+    # the model was trained with exactly the system message the advisor sends
     assert all(row["messages"][0] == {"role": "system", "content": INSTRUCTIONS} for row in train)
     assert {row["messages"][2]["content"] for row in train} == {"End", "Stay"} == {i["correct_label"] for i in test}
-    # never use test data during training: no test conversation, and no test row's text, is in the training file
     assert not {row["messages"][1]["content"] for row in train} & {i["conversation_text"] for i in test}
 
 

@@ -99,6 +99,14 @@ TECH_DB_CONNECTION_STRING=DRIVER={ODBC Driver 17 for SQL Server};SERVER=localhos
 
 ## Usage
 
+Once, before the first run: the offline embedding step (the job description PDF into Chroma):
+
+```bash
+python -m app.embedding.embedding
+```
+
+Then:
+
 ```bash
 streamlit run streamlit_app/streamlit_main.py
 ```
@@ -158,22 +166,30 @@ print(decision.action.value, decision.reply_text)   # an AgentDecision of app/sc
 ```text
 app/
 ├── main.py                     # handle_message: the conversation store, the Advisors and the MainAgent
-├── advisors_common.py          # what the Advisors share: AdvisorAgent (a BaseAgent), result fields, ConversationStore
+├── advisors_common.py          # what the three Advisors share: AdvisorAgent (a BaseAgent), the OpenAI model
 ├── base_agent/base_agent.py    # BaseAgent: an agent that can be another agent's tool (as_tool)
 ├── main_agent/main_agent.py    # MainAgent: routes to the Advisors and books the agreed slot
-├── scheduling_advisor/         # the Scheduling Advisor, its prompt and the calendar search
-├── info_advisor/               # the Info Advisor, its prompt and the RAG (Chroma)
+├── scheduling_advisor/         # the Scheduling Advisor, its prompt, its result and the calendar search
+├── info_advisor/               # the Info Advisor, its prompt, its result and the search in Chroma
 ├── exit_advisor/               # the Exit Advisor: the local fine-tuned model
+├── embedding/embedding.py      # the offline embedding step: the job description PDF -> Chroma
 ├── fine_tuning/                # fine_tune.py (SFT with TRL + LoRA, and the eval) and its JSONL train / test files
 ├── tools/calendar_tools.py     # the SQL Server calendar: book_slot
 ├── schemas.py                  # AgentDecision and the Advisors' results
 └── consts.py                   # DEFAULT_MODEL
-data/Python Developer Job Description.pdf
+data/                           # the job description PDF and sms_conversations.json (the course's labelled conversations)
 models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor
-streamlit_app/streamlit_main.py
-tests/test_advisors.py
+streamlit_app/                  # __init__.py, streamlit_main.py
+tests/test_advisors.py          # the unit tests (pytest)
+tests/test_evals.ipynb          # Accuracy and Confusion Matrix of the whole system on the 20 test points
 NOTES_FOR_THE_AGENTS.md         # review notes on base_agent and main_agent
 ```
+
+Where this differs from the suggested structure of the assignment ("it may vary and be adjusted as needed"):
+the modules sit directly in `app/` and are named by what they do, as in the team's skeleton (`app/main_agent`,
+`app/exit_advisor`, ...), instead of `app/modules/module_1/m_1.py`; `advisors_common.py` holds what the three
+Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENSE` and no `streamlit_app/utils.py`
+(the Streamlit app is one file).
 
 ### How the Advisors work
 
@@ -186,9 +202,10 @@ NOTES_FOR_THE_AGENTS.md         # review notes on base_agent and main_agent
   `dbo.Schedule` (the same table `book_slot` writes) and runs the query on a copy in memory. When the candidate
   agreed to a free slot, the result has `confirmed=True` with `confirmed_date` and `confirmed_time`, and the Main
   Agent books it. A first message gets times only if it describes the candidate's work with Python.
-- **Info Advisor.** The job description is split into chunks, embedded with `text-embedding-3-small` and kept in
-  Chroma (outside the repository, in `~/.cache/recruiting-chatbot`; `CHROMA_DIR` changes it). The model searches
-  it as a tool and answers only from what it found.
+- **Info Advisor.** Offline, separately from the chatbot, `app/embedding/embedding.py` splits the job description
+  into chunks, embeds them with `text-embedding-3-small` and keeps them in Chroma (outside the repository, in
+  `~/.cache/recruiting-chatbot`; `CHROMA_DIR` changes it). The Info Advisor's model searches that collection as a
+  tool and answers only from what it found.
 - **Exit Advisor.** Qwen2.5-0.5B-Instruct, fine-tuned locally with Supervised Fine-Tuning (TRL's `SFTTrainer`)
   and LoRA (PEFT: `r=16`, `lora_alpha=32`, `lora_dropout=0.05`, `target_modules="all-linear"`; 10 epochs,
   batch size 4, learning rate 2e-4). It answers End or Stay.
@@ -209,7 +226,7 @@ NOTES_FOR_THE_AGENTS.md         # review notes on base_agent and main_agent
 
 - [x] Initial project setup
 - [x] The three Advisors, the Main Agent, the Streamlit UI
-- [ ] The evaluation notebook (Accuracy, Confusion Matrix) on this version of the Main Agent
+- [x] The evaluation notebook (Accuracy, Confusion Matrix) on this version of the Main Agent
 - [ ] See NOTES_FOR_THE_AGENTS.md: what the Main Agent needs before the whole system runs on gpt-6-luna
 
 

@@ -1,10 +1,6 @@
-"""Streamlit UI for the SMS recruiting chatbot PoC.
-
-Substitutes for the SMS channel. The candidate starts the conversation: with an SMS, or with the registration
-form (the "Fill Registration Form" start of the workflow diagram), which writes their first SMS.
-Every message goes to app.main.handle_message.
-Run:  streamlit run streamlit_app/streamlit_main.py
-"""
+"""Streamlit UI of the SMS recruiting chatbot, in place of the SMS channel. The candidate starts with an SMS, or with
+the registration form, which writes their first SMS. Every message goes to app.main.handle_message.
+Run:  streamlit run streamlit_app/streamlit_main.py"""
 import os
 import sqlite3
 import sys
@@ -24,7 +20,7 @@ if sqlite3.sqlite_version_info < (3, 38):
     import pysqlite3
     sys.modules["sqlite3"] = pysqlite3
 
-# Streamlit Community Cloud keeps the key in the app's Secrets, locally it is in .env (read by app.consts)
+# Streamlit Community Cloud keeps the key in the app's Secrets, locally it is in .env
 try:
     for key in ("OPENAI_API_KEY", "EXIT_DTYPE"):
         if key not in os.environ and key in st.secrets:
@@ -55,10 +51,8 @@ except Exception:   # e.g. a missing or wrong OPENAI_API_KEY, or the local Exit 
              "file locally, the app's Secrets on the cloud. It can also be the local Exit Advisor model.")
     st.stop()
 
-if "session_id" not in st.session_state:
-    st.session_state.session_id = str(uuid.uuid4())   # one conversation per browser session
-if "messages" not in st.session_state:
-    st.session_state.messages = []  # [{"role": "user" | "assistant", "content": str, "decision": dict}, ...]
+st.session_state.setdefault("session_id", str(uuid.uuid4()))   # one conversation per browser session
+st.session_state.setdefault("messages", [])   # [{"role": "user" | "assistant", "content": str, "decision": dict}, ...]
 
 
 def israel_now():
@@ -66,7 +60,6 @@ def israel_now():
     return datetime.now(ZoneInfo("Asia/Jerusalem")).replace(tzinfo=None, second=0, microsecond=0)
 
 
-# ---------- sidebar: the time of the conversation, and a new conversation ----------
 with st.sidebar:
     st.header("Conversation settings")
     st.write("The Scheduling Advisor counts the free slots from this time: now by default, "
@@ -80,7 +73,7 @@ with st.sidebar:
         st.session_state.session_id = str(uuid.uuid4())
         st.session_state.messages = []
         st.rerun()
-    # a candidate sees only the SMS; the demo can show which advisors decided every turn
+    # a candidate sees only the SMS; the demo can show the action of every turn
     show_details = st.toggle("Show the agents' work", value=False)
     st.metric("Messages", f"{len(st.session_state.messages)} / {MAX_MESSAGES}")
 
@@ -91,15 +84,12 @@ def show_text(text):
 
 
 def show_decision(decision):
-    """The action of the turn and the advisors behind it."""
+    """The slot booked in the turn, and with "Show the agents' work" the action and its reasoning."""
     if decision.get("booked_slot"):
         st.success(f"Interview booked: {decision['booked_slot']}")
-    if decision.get("needs_human"):
-        st.warning("A recruiter will take over this conversation.")
-    if not show_details:
-        return
-    with st.expander(f"Action: {decision['action']}"):
-        show_text(f"Reasoning: {decision.get('reasoning') or ''}")
+    if show_details:
+        with st.expander(f"Action: {decision['action']}"):
+            show_text(f"Reasoning: {decision.get('reasoning') or ''}")
 
 
 def registration_sms():
@@ -124,15 +114,11 @@ for message in st.session_state.messages:
         if message.get("decision"):
             show_decision(message["decision"])
 
-# after a hand-off the recruiter writes, not the bot: the conversation is closed here
-handed_off = any(m.get("decision", {}).get("needs_human") for m in st.session_state.messages)
 at_limit = len(st.session_state.messages) >= MAX_MESSAGES
-if handed_off:
-    st.info("A recruiter took over this conversation. Press New conversation to start again.")
-elif at_limit:
+if at_limit:
     st.info(f"The demo stops at {MAX_MESSAGES} messages. Press New conversation to start again.")
 form_text = registration_sms() if not st.session_state.messages else None
-typed_text = st.chat_input("Type an SMS...", max_chars=500, disabled=handed_off or at_limit)
+typed_text = st.chat_input("Type an SMS...", max_chars=500, disabled=at_limit)
 
 if user_text := typed_text or form_text:
     st.session_state.messages.append({"role": "user", "content": user_text})

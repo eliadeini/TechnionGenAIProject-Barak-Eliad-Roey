@@ -1,14 +1,6 @@
-"""Conversation Exit Advisor.
-
-Evaluates whether it is appropriate to end the conversation, so that
-uninterested candidates (e.g. already found a job) are not unnecessarily
-followed up with. Backed by a fine-tuned model trained to detect conversation
-scenarios that are expected to conclude.
-
-The model is a local Qwen2.5-0.5B-Instruct with our LoRA adapter, trained with TRL's SFTTrainer
-(app/fine_tuning/fine_tune.py): it runs on the CPU and costs nothing per message. Like the other advisors it inherits BaseAgent: LocalExitModel wraps
-the fine-tuned model as a LangChain chat model, so it runs through the same AgentExecutor.
-"""
+"""The Exit Advisor: should the recruiter's next message end the conversation (End / Stay)?
+A local Qwen2.5-0.5B-Instruct with our LoRA adapter (app/fine_tuning/fine_tune.py) runs on the CPU at no cost per
+message. LocalExitModel wraps it as a LangChain chat model, so it runs through the AgentExecutor like the others."""
 import os
 from typing import Any
 
@@ -16,8 +8,15 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
-from app.advisors_common import (BASE_MODEL_ID, BASE_MODEL_REVISION, EXIT_ADAPTER_DIR, AdvisorAgent,
-                                 ExitAdvisorResult, format_history)
+from app import schemas
+from app.advisors_common import ROOT, AdvisorAgent, format_history
+
+BASE_MODEL_ID = "Qwen/Qwen2.5-0.5B-Instruct"
+# the Hub snapshot the adapter was trained on: a later update of the model does not change it
+BASE_MODEL_REVISION = "7ae557604adf67be50417f59c2c2f167def9a775"
+EXIT_ADAPTER_DIR = ROOT / "models" / "exit_advisor_lora"   # written by app/fine_tuning/fine_tune.py
+
+ExitAdvisorResult = schemas.ExitAdvisorResult   # reply_text = the answer of the local model (End / Stay)
 
 INSTRUCTIONS = """# Identity
 You are the Exit Advisor of an SMS recruiting chatbot for a Python Developer position.
@@ -40,10 +39,8 @@ def normalize(text):
 
 
 def load_pipeline(adapter_dir=EXIT_ADAPTER_DIR):
-    """The model as a text-generation pipeline, as in the lesson. adapter_dir=None = the base model (the baseline).
-
-    The adapter is kept separate (a few MB in Git) and merged into the base model here with merge_and_unload(),
-    so the pipeline runs a normal model. The base model download is pinned to one revision."""
+    """The model as a text-generation pipeline, as in the lesson. adapter_dir=None = the base model (the baseline);
+    otherwise the LoRA adapter is merged into it (merge_and_unload), so the pipeline runs a plain model."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
     from transformers.utils import logging
@@ -61,16 +58,16 @@ def load_pipeline(adapter_dir=EXIT_ADAPTER_DIR):
 
 
 def predict(pipe, text):
-    """One greedy answer for one conversation. Used by the advisor and by the eval in app/fine_tuning/fine_tune.py.
-    The system message must be IDENTICAL to the one in the training file (app/fine_tuning/exit_train.jsonl)."""
+    """One greedy answer for one conversation (the advisor and the eval of fine_tune.py). The system message must be
+    identical to the one in the training file (app/fine_tuning/exit_train.jsonl)."""
     messages = [{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": text}]
     output = pipe(messages, max_new_tokens=5, do_sample=False)
     return normalize(output[0]["generated_text"][-1]["content"])
 
 
 class LocalExitModel(BaseChatModel):
-    """The fine-tuned model as a LangChain chat model. It answers the last user message (the conversation)
-    exactly like predict(): the same instructions as the system message, greedy decoding, 5 new tokens."""
+    """The fine-tuned model as a LangChain chat model: it answers the last user message (the conversation) with
+    predict(), which adds the instructions itself."""
 
     advisor: Any = None   # the ExitAdvisor, which loads the model on its first call
 
@@ -84,27 +81,20 @@ class LocalExitModel(BaseChatModel):
 
 
 class ExitAdvisor(AdvisorAgent):
-    """Confirms whether ending the conversation is the right call."""
-
     def __init__(self, adapter_dir=EXIT_ADAPTER_DIR, predict=None, memory=None):
-        """adapter_dir=None loads the base model without fine-tuning (the baseline).
-        predict: tests pass a function text -> label instead of loading the model."""
+        """adapter_dir=None = the base model (the baseline). predict: tests pass a function text -> label."""
         self.adapter_dir = adapter_dir
         self.pipe = None
         self._predict = predict
         super().__init__(tools=[], system_prompt=INSTRUCTIONS, use_memory=False, llm=LocalExitModel(advisor=self),
                          memory=memory)
 
-    def _load(self):
-        # set only when it loaded: if the adapter failed to load, the next call tries again instead of using the base model
-        self.pipe = load_pipeline(self.adapter_dir)
-
     def predict_text(self, text):
-        """One greedy answer for one conversation."""
+        """One greedy answer for one conversation. The model loads on the first call, so the app starts fast."""
         if self._predict:
             return self._predict(text)
-        if self.pipe is None:
-            self._load()   # loaded on the first call, so the app starts fast
+        if self.pipe is None:   # stays None if loading fails, so the next call tries again
+            self.pipe = load_pipeline(self.adapter_dir)
         return predict(self.pipe, text)
 
     def ask(self, question, session_id="default"):
@@ -112,6 +102,5 @@ class ExitAdvisor(AdvisorAgent):
         return self.consult(session_id, lambda: self.evaluate(self.conversation(session_id, question)))
 
     def evaluate(self, conversation) -> ExitAdvisorResult:
-        """Decide whether ending the conversation is appropriate. Reads the complete conversation."""
         label = normalize(self.runnable.invoke({"input": format_history(conversation)})["output"])
         return ExitAdvisorResult(reply_text=label, should_end=label == "End")

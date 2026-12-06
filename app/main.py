@@ -1,17 +1,28 @@
-"""Composition root for the SMS recruiting chatbot.
-
-Wires together the per-session memory store, the three Advisors, and the MainAgent, and exposes a single entry
-point -- `handle_message` -- that both the Streamlit UI and tests call into (and `warm_up`, which the UI calls
-once). This file stays thin: no prompts and no routing logic -- that lives in app.main_agent and the Advisors.
-"""
+"""Entry point of the SMS recruiting chatbot: the conversation store, the three Advisors and the MainAgent.
+The Streamlit UI calls `warm_up` once and `handle_message` for every SMS; `python -m app.main` chats in the terminal."""
 import threading
 from datetime import datetime
 
-from app.advisors_common import ConversationStore
-from app.exit_advisor.exit_advisor import ExitAdvisor
+from app.exit_advisor.exit_advisor import ExitAdvisor   # imports app.advisors_common (prepare_skeleton_imports)
 from app.info_advisor.info_advisor import InfoAdvisor
-from app.main_agent.main_agent import MainAgent   # importable after app.advisors_common (prepare_skeleton_imports)
+from app.main_agent.main_agent import MainAgent   # importable only after app.advisors_common
 from app.scheduling_advisor.scheduling_advisor import SchedulingAdvisor
+
+
+class ConversationStore:
+    """session_id -> the turns of the conversation (the format of sms_conversations.json), and the booked slot.
+    The Main Agent passes an Advisor only its own question, so every Advisor reads the conversation from here."""
+
+    def __init__(self):
+        self.conversations = {}   # session_id -> [{"speaker", "text", "timestamp_utc"}, ...]
+        self.booked = {}          # session_id -> "YYYY-MM-DD HH:MM"
+
+    def turns(self, session_id):
+        return self.conversations.setdefault(session_id, [])
+
+    def add(self, session_id, speaker, text, time):
+        self.turns(session_id).append({"speaker": speaker, "text": text, "timestamp_utc": f"{time:%Y-%m-%dT%H:%M:%S}Z"})
+
 
 memory = ConversationStore()   # every Advisor reads the whole conversation of its session from here
 _agent = None
@@ -32,14 +43,8 @@ def warm_up():
 
 
 def handle_message(session_id: str, text: str, timestamp):
-    """Handle one turn of the conversation for `session_id`.
-
-    `timestamp` is when `text` was sent -- Streamlit's "now" for live use, or a turn's timestamp_utc when
-    replaying sms_conversations.json for evaluation. Passed straight through to MainAgent.handle_turn, and saved
-    with the message, so the Scheduling Advisor finds "next Friday" from the time of the conversation.
-
-    Returns an AgentDecision (see app.schemas) with the chosen action (continue / end / schedule) and the reply.
-    """
+    """One turn of the conversation; returns the AgentDecision (action and reply). `timestamp` is when `text` was sent:
+    it is saved with the message, so the Scheduling Advisor reads "next Friday" from the time of the conversation."""
     with _lock:
         agent = build()
         for advisor in (agent.exit_advisor, agent.scheduling_advisor, agent.info_advisor):
@@ -60,11 +65,10 @@ def handle_message(session_id: str, text: str, timestamp):
 
 
 def main():
-    """Simple terminal loop for manual testing: the time of every message is now."""
-    session_id = "terminal"
+    """A terminal chat for manual testing; every message is sent now."""
     print("Write an SMS as the candidate (an empty line ends).")
     while text := input("> ").strip():
-        decision = handle_message(session_id, text, datetime.now())
+        decision = handle_message("terminal", text, datetime.now())
         print(f"[{decision.action.value}] {decision.reply_text}")
 
 

@@ -8,7 +8,7 @@ nothing here was applied to those files.
 
 How it was checked (3.12.2026, LangChain 1.2.0 of the course, OpenAI `gpt-6-luna`, the local SQL Server `Tech`
 database of db_Tech.sql):
-- `python -m pytest -q`: 38 tests of the Advisors pass (no API key, no SQL Server).
+- `python -m pytest -q`: 40 tests of the Advisors pass (no API key, no SQL Server).
 - One live conversation of three SMS through `app.main.handle_message` and the `MainAgent` of `main`, with two
   changes made only inside the test script: note 1 applied at run time, and `book_slot` recorded instead of
   writing to the database. The Exit Advisor got a stand-in classifier in that run (the local model was not loaded).
@@ -89,6 +89,5 @@ database of db_Tech.sql):
 
 - `as_tool(..., get_timestamp=...)` adds the time to the question; the Scheduling Advisor takes the same time from
   the conversation in `app/main.py`'s store, so both agree.
-- The Advisors' results subclass the classes of `app/schemas.py` and only add fields with defaults
-  (`app/advisors_common.py`); `confirmed`, `confirmed_date`, `confirmed_time` and `should_end` mean what the
-  schemas say.
+- The Advisors' results subclass the classes of `app/schemas.py` and only add fields with defaults (each in its
+  Advisor's file); `confirmed`, `confirmed_date`, `confirmed_time` and `should_end` mean what the schemas say.
