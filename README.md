@@ -111,10 +111,16 @@ Then:
 streamlit run streamlit_app/streamlit_main.py
 ```
 
-The sidebar sets the time of the conversation: by default the time of its first SMS, which every later SMS of
-the conversation keeps, or a day in 2024 for the time of the course's conversations. db_Tech.sql holds the days of 2024 only, so when the app starts the Scheduling Advisor adds to
-`dbo.Schedule` the days up to a year from today, by the same rules (it only inserts rows, and only when less than
-30 days are left).
+The sidebar sets the time of the conversation's first SMS: now by default, or a day in 2024 for the time of the
+course's conversations. Every later SMS is that time plus the real time that passed since the first one.
+
+db_Tech.sql holds the days of 2024 only. To talk with the bot about dates from today on, add the days up to a year
+from today to `dbo.Schedule`, by the same rules, once (it only inserts rows, and only when less than 30 days are left;
+the app never does this by itself):
+
+```bash
+python -m app.tools.extend_calendar
+```
 
 ### Or run the CLI:
 
@@ -174,9 +180,10 @@ app/
 ├── exit_advisor/               # the Exit Advisor: the local fine-tuned model
 ├── embedding/embedding.py      # the offline embedding step: the job description PDF -> Chroma
 ├── fine_tuning/                # fine_tune.py (SFT with TRL + LoRA, and the eval) and its JSONL train / test files
-├── tools/calendar_tools.py     # the SQL Server calendar: book_slot
+├── tools/calendar_tools.py     # the SQL Server calendar: book_slot, release_slot
+├── tools/extend_calendar.py    # adds the days after 2024 to dbo.Schedule, run on purpose
 ├── schemas.py                  # AgentDecision and the Advisors' results
-└── consts.py                   # DEFAULT_MODEL
+└── consts.py                   # DEFAULT_MODEL, REASONING_EFFORT
 data/                           # the job description PDF and sms_conversations.json (the course's labelled conversations)
 models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor
 streamlit_app/                  # __init__.py, streamlit_main.py
@@ -231,7 +238,8 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
 - [x] Initial project setup
 - [x] The three Advisors, the Main Agent, the Streamlit UI
 - [x] The evaluation notebook (Accuracy, Confusion Matrix) on this version of the Main Agent
-- [ ] See NOTES_FOR_THE_AGENTS.md: what the Main Agent needs before the whole system runs on gpt-6-luna
+- [x] The Main Agent: reasoning_effort, LangChain 1.x imports, the action from every Advisor consulted, booking and rescheduling
+- [ ] Re-run tests/test_evals.ipynb on the fixed Main Agent
 
 
 ---

@@ -121,9 +121,14 @@ if at_limit:
     st.info(f"The demo stops at {MAX_MESSAGES} messages. Press New conversation to start again.")
 if user_text := st.chat_input("Type an SMS...", max_chars=500, disabled=at_limit):
     st.session_state.messages.append({"role": "user", "content": user_text})
-    when = datetime.combine(day, hour)
-    if when == start and len(st.session_state.messages) == 1:   # the default kept at the first SMS: now
-        when = st.session_state.start = israel_now()
+    if len(st.session_state.messages) == 1:   # the first SMS: the time in the sidebar
+        when = datetime.combine(day, hour)
+        if when == start:   # the default kept: now
+            when = st.session_state.start = israel_now()
+        st.session_state.first_sms = (when, datetime.now())   # its time in the conversation, and on the real clock
+    else:   # a later SMS: the first one's time plus the real time that passed since it was sent
+        first_time, first_sent = st.session_state.first_sms
+        when = first_time + (datetime.now() - first_sent)
     with st.chat_message("user"):
         show_text(user_text)
     with st.chat_message("assistant"):

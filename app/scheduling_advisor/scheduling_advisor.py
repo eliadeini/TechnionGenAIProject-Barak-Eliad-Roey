@@ -240,38 +240,29 @@ class ScheduleDB:
 
 class SqlServerCalendar:
     """The calendar the Main Agent books in: dbo.Schedule on SQL Server, through the connection of
-    app/tools/calendar_tools.py (TECH_DB_CONNECTION_STRING)."""
-
-    def __init__(self):
-        self.extend()
+    app/tools/calendar_tools.py (TECH_DB_CONNECTION_STRING). Building it writes nothing: the days after 2024 are added
+    only on purpose, with `python -m app.tools.extend_calendar` (extend below)."""
 
     @staticmethod
-    def extend():
+    def extend(days_ahead=365):
         """db_Tech.sql holds 2024 only, so a conversation of today would find no slot. When the calendar ends less
         than 30 days from today, ScheduleDB.slots adds the days after its end (from today at the earliest) up to
-        a year from today. Existing rows and their bookings stay as they are. Returns the rows added."""
+        days_ahead days from today. Existing rows and their bookings stay as they are. Returns the rows added."""
         from app.tools import calendar_tools   # pyodbc: only the app needs it, the tests do not
         today = datetime.now().date()
-        with calendar_tools._get_connection() as connection:
-            cursor = connection.cursor()
-            last = cursor.execute("SELECT MAX([date]) FROM dbo.Schedule").fetchone()[0]
-            if last is not None and last >= today + timedelta(days=30):
-                return 0
-            first = max(today, last + timedelta(days=1)) if last is not None else today
-            df = ScheduleDB.slots(f"{first}", f"{today + timedelta(days=365)}")
-            rows = [(datetime.strptime(d, "%Y-%m-%d").date(), datetime.strptime(t, "%H:%M").time(), p, int(a))
-                    for d, t, p, a in df.itertuples(index=False)]
-            cursor.fast_executemany = True
-            cursor.executemany("INSERT INTO dbo.Schedule ([date], [time], position, available) VALUES (?, ?, ?, ?)", rows)
-            connection.commit()
-        return len(rows)
+        last = calendar_tools.last_date()
+        if last is not None and last >= today + timedelta(days=30):
+            return 0
+        first = max(today, last + timedelta(days=1)) if last is not None else today
+        df = ScheduleDB.slots(f"{first}", f"{today + timedelta(days=days_ahead)}")
+        rows = [(datetime.strptime(d, "%Y-%m-%d").date(), datetime.strptime(t, "%H:%M").time(), p, int(a))
+                for d, t, p, a in df.itertuples(index=False)]
+        return calendar_tools.add_slots(rows)
 
     def get_next_three_dates(self, now, days, hours, refused=(), agreed=False, booked=None):
         """Reads the slots of POSITION from the day of the conversation on, and runs SEARCH on a copy in memory."""
         from app.tools import calendar_tools
-        query = "SELECT [date], [time], position, available FROM dbo.Schedule WHERE position = ? AND [date] >= ?"
-        with calendar_tools._get_connection() as connection:
-            rows = connection.cursor().execute(query, POSITION, now[:10]).fetchall()
+        rows = calendar_tools.get_slots(now[:10])
         copy = ScheduleDB(frame=pd.DataFrame([(f"{d:%Y-%m-%d}", f"{t:%H:%M}", p, int(a)) for d, t, p, a in rows],
                                              columns=["date", "time", "position", "available"]))
         try:

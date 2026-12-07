@@ -20,6 +20,7 @@ from streamlit.runtime.scriptrunner_utils.script_requests import RerunData
 from streamlit.testing.v1 import AppTest
 
 from app import main, schemas
+from app.base_agent import base_agent as base_agent_module
 from app.advisors_common import BaseAgent
 from app.embedding import embedding
 from app.exit_advisor import exit_advisor as exit_module
@@ -430,9 +431,8 @@ def test_the_eval_prints_accuracy_and_the_confusion_matrix_of_both_models(tmp_pa
 # ---------- the app: main.py and the Streamlit UI ----------
 
 def test_reply_in_english_adds_the_rule_once_after_the_sms_in_the_user_message(db, monkeypatch):
-    # the prompt of the real MainAgent. main_agent.py imports base_agent.py as the module base_agent, whose
-    # ChatOpenAI needs a key
-    monkeypatch.setattr(sys.modules["base_agent"], "ChatOpenAI", lambda **kwargs: fake_llm())
+    # the prompt of the real MainAgent; BaseAgent's ChatOpenAI needs a key
+    monkeypatch.setattr(base_agent_module, "ChatOpenAI", lambda **kwargs: fake_llm())
     agent = MainAgent(ExitAdvisor(predict=lambda text: "Stay"), SchedulingAdvisor(fake_llm(), db),
                       InfoAdvisor(llm=fake_llm(), retriever=lambda q, k: []))
     reply_in_english(reply_in_english(agent))
@@ -466,7 +466,7 @@ def test_a_failed_turn_leaves_no_trace_in_the_main_agents_history(calendar, monk
     # candidate sends the same SMS again
     main_llm = fake_llm(call("schedule_appointment", question="Thursday at 10"), AIMessage(content="Booked: Thursday 10"),
                         call("schedule_appointment", question="Thursday at 10"), AIMessage(content="Booked: Thursday 10"))
-    monkeypatch.setattr(sys.modules["base_agent"], "ChatOpenAI", lambda **kwargs: main_llm)
+    monkeypatch.setattr(base_agent_module, "ChatOpenAI", lambda **kwargs: main_llm)
     store = ConversationStore()
     monkeypatch.setattr(main, "store", store)
     agreed = call("sched", reason="", agreed=True, days=["2024-04-04"], hours=["10:00"])
@@ -533,7 +533,7 @@ def test_build_builds_the_agents_once_also_from_two_threads(monkeypatch):
     # warm_up (the UI's loading) and the first handle_message can meet in build()
     built = []
 
-    def slow_main_agent(*advisors):
+    def slow_main_agent(*advisors, booked=None):
         built.append(advisors)
         time.sleep(0.3)
         return SimpleNamespace(prompt=SimpleNamespace(messages=[]))   # reply_in_english finds no user message

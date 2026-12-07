@@ -5,9 +5,9 @@ from datetime import datetime
 
 from langchain_core.prompts import HumanMessagePromptTemplate
 
-from app.exit_advisor.exit_advisor import ExitAdvisor   # imports app.advisors_common (prepare_skeleton_imports)
+from app.exit_advisor.exit_advisor import ExitAdvisor   # imports app.advisors_common, which loads .env first
 from app.info_advisor.info_advisor import InfoAdvisor
-from app.main_agent.main_agent import MainAgent   # importable only after app.advisors_common
+from app.main_agent.main_agent import MainAgent
 from app.scheduling_advisor.scheduling_advisor import SchedulingAdvisor
 
 
@@ -38,7 +38,7 @@ ENGLISH_ONLY = ("The candidate may write in Hebrew, Spanish or any other languag
 
 def reply_in_english(agent):
     """Adds ENGLISH_ONLY after the candidate's SMS in the user message ("{input}") of the MainAgent's prompt, the one
-    its executor formats in every turn. The history keeps the SMS as it was, and the MainAgent's file stays as it is.
+    its executor formats in every turn. The history keeps the SMS as it was.
     Measured elsewhere and dropped: at the end of the first system message, 3 of 3 answers to a Hebrew SMS were in
     Hebrew; as a last system message, 26 of 47 turns of the evaluation called Advisors until max_iterations (14 of 60
     without it)."""
@@ -54,7 +54,8 @@ def build():
     with _build_lock:
         if _agent is None:
             _agent = reply_in_english(MainAgent(ExitAdvisor(memory=store), SchedulingAdvisor(memory=store),
-                                                InfoAdvisor(memory=store)))
+                                                InfoAdvisor(memory=store), booked=store.booked))
+            # booked: the Main Agent books and releases, the Scheduling Advisor reads the candidate's slot
     return _agent
 
 
@@ -81,11 +82,6 @@ def handle_message(session_id: str, text: str, timestamp):
             del history[saved:]   # its executor may have finished and saved the SMS and a reply never sent
             raise
         store.add(session_id, "recruiter", decision.reply_text, timestamp)
-
-        # the slot confirmed in this turn stays this candidate's, also if they write again
-        result = agent.scheduling_advisor.get_last_result(session_id)
-        if decision.action.value == "end" and result is not None and result.confirmed:
-            store.booked[session_id] = f"{result.confirmed_date} {result.confirmed_time:%H:%M}"
         return decision
 
 
