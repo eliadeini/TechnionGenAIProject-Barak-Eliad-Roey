@@ -5,127 +5,144 @@ The Main Agent is a single LLM bound to three tools -- one per Advisor
 answer directly (for small/basic questions) or call the relevant Advisor
 tool, which routes to that Advisor to do the real work.
 """
+import json
+from datetime import datetime
 
-from base_agent import BaseAgent
-from schemas import Action, AgentDecision
-from tools.calendar_tools import book_slot
+from langchain_core.messages import AIMessage
 
-# TODO: from app.config import ...
+from app.base_agent.base_agent import BaseAgent
+from app.schemas import Action, AgentDecision
+from app.tools.calendar_tools import book_slot, release_slot
+
+SCHEDULING_TOOL = "schedule_appointment"
+EXIT_TOOL = "decide_whether_to_finish_conversation"
+
+# What AgentExecutor returns when the model keeps calling tools until max_iterations. It must never reach the candidate.
+STOPPED = "Agent stopped"
+
+SYSTEM_PROMPT = """You are the main agent of a company's chatbot system, built to manage recruiting for open jobs at the company.
+People who would like to apply start a conversation with you by SMS. Your goal is to give them the information they ask for, and to schedule an interview.
+You have 3 advisors:
+1. Info Advisor: answers the candidate's questions that need data about the company or the open position.
+2. Scheduling Advisor: gives scheduling information: the free interview times, and whether a time the candidate wants is free.
+3. Exit Advisor: helps you decide whether to end the conversation.
+Consult each advisor at most once per message, then write one short SMS to the candidate.
+Offer only interview times that the Scheduling Advisor returned.
+Always write the SMS in the language the candidate writes in."""
 
 
 class MainAgent(BaseAgent):
     """Single LLM + tool-calling agent that consults the Advisors as tools."""
 
-    def __init__(self, exit_advisor, scheduling_advisor, info_advisor):
+    def __init__(self, exit_advisor, scheduling_advisor, info_advisor, booked=None):
+        """`booked`: session_id -> the slot that candidate booked ("YYYY-MM-DD HH:MM"). app/main.py passes the dict
+        of its conversation store, which the Scheduling Advisor also reads, so a booked slot stays the candidate's."""
         self.exit_advisor = exit_advisor
         self.scheduling_advisor = scheduling_advisor
         self.info_advisor = info_advisor
+        self.booked = booked if booked is not None else {}
 
-        # Set per-turn in handle_turn; read by the tool closures below so
-        # each Advisor call is scoped to the current candidate's session
-        # (both for memory and for get_last_result), instead of every call
-        # sharing one "default" bucket.
+        # Set per turn in handle_turn and read by the tool closures below, so each Advisor call is scoped to the
+        # current candidate's session; the timestamp lets the Scheduling Advisor read "next Friday".
         self.current_session_id = None
-
-        # Set per-turn in handle_turn; only the Scheduling Advisor's tool
-        # reads this -- it's the one that needs to infer relative dates
-        # ("next Friday") from the time the conversation took place.
         self.current_timestamp = None
 
         tools = [
             info_advisor.as_tool(
                 name="ask_knowledge_base",
-                description="Use for any question about the company: services, policies, job descriptions. "
-                            "Pass the user's question and its context (history), so the Info Advisor will "
-                            "give a full and correct answer.",
+                description="Use for any question about the company or the open position. Pass the candidate's "
+                            "question and its context.",
                 get_session_id=lambda: self.current_session_id,
             ),
             scheduling_advisor.as_tool(
-                name="schedule_appointment",
-                description="Use when the user wants to book an appointment. Pass the full request, "
-                            "including any preferred date mentioned anywhere in the conversation.",
+                name=SCHEDULING_TOOL,
+                description="Use to get scheduling information: the free interview times, or whether a time the "
+                            "candidate asked for, suggested or accepted is free.",
                 get_session_id=lambda: self.current_session_id,
                 get_timestamp=lambda: self.current_timestamp,
             ),
             exit_advisor.as_tool(
-                name="decide_whether_to_finish_conversation",
-                description="Use every time you need to decide if the conversation with the user should be "
-                            "ended, and how to end it.",
+                name=EXIT_TOOL,
+                description="Use to decide whether the conversation with the candidate should end.",
                 get_session_id=lambda: self.current_session_id,
             ),
         ]
-        super().__init__(
-            tools=tools,
-            system_prompt="You are the main agent of a company's chatbot system. The system was built in order to "
-                          "manage recruiting for open jobs at the company."
-                          "People that would like to apply to the company, will start a conversation with you."
-                          "Your goal is to give them the information they ask, and to schedule an interview. For that "
-                          "you will have 3 advisors that will help you:"
-                          "1. Info Advisor that will answer the questions that the user asked you and requires data from the"
-                          "   company's database (like questions about open positions, or the company in general)."
-                          "2. Schedule Advisor that handles the scheduling itself: finds available dates, offers some other"
-                          "   possible dates if needed, notifies the interviewer about the date that was set for him."
-                          "3. Exist Advisor that will help you decide whether to end the conversation or not.",
-        )
+        super().__init__(tools=tools, system_prompt=SYSTEM_PROMPT)
 
     def handle_turn(self, session_id, text, timestamp):
-        """Handle one turn of the conversation for `session_id`. It handles only conversations that started
-        by the user, and not responses of other agents.
-
-        `timestamp` is when `text` was sent (a datetime) -- e.g. from
-        Streamlit's "now" for live use, or a turn's timestamp_utc when
-        replaying sms_conversations.json for evaluation. Needed so the
-        Scheduling Advisor can infer relative dates ("next Friday") from
-        when the conversation actually took place, not real wall-clock time.
-        """
-        # Make the current session_id/timestamp available to the
-        # Advisor-tool closures built in __init__ -- neither can be a direct
-        # tool argument, since that's not something the LLM should be
-        # filling in itself.
+        """One turn for `session_id`: the model answers, consulting the Advisors it needs; the action is decided from
+        every Advisor it consulted (not only the first), and an agreed slot is booked here, by the Main Agent.
+        `timestamp` is when `text` was sent (a datetime)."""
         self.current_session_id = session_id
         self.current_timestamp = timestamp
+        response = self.runnable.invoke({"input": text}, config={"configurable": {"session_id": session_id}})
 
-        # Send the candidate's message to the LLM. It decides itself,
-        # based on self.prompt + the bound tools, whether to answer directly
-        # or call one of the three Advisor tools (info/scheduling/exit).
-        response = self.runnable.invoke(
-            {"input": text},
-            config={"configurable": {"session_id": session_id}},
-        )
-
-        # `intermediate_steps` is a list of (AgentAction, observation) tuples,
-        # one per tool call the agent made before its final answer. Empty
-        # means the LLM answered the candidate directly, without consulting
-        # any Advisor.
-        intermediate_steps = response.get("intermediate_steps", [])
-        consulted_with = intermediate_steps[0][0].tool if intermediate_steps else None
-
-        # The Main Agent's own final completion, after seeing whichever
-        # Advisor's answer (if any) came back as the tool observation.
+        consulted = [action.tool for action, _ in response.get("intermediate_steps", [])]
         reply_text = response["output"]
+        # each Advisor stashes its structured verdict for this session (None if it failed)
+        scheduling = self.scheduling_advisor.get_last_result(session_id) if SCHEDULING_TOOL in consulted else None
+        exit_verdict = self.exit_advisor.get_last_result(session_id) if EXIT_TOOL in consulted else None
 
-        # consulted_with alone doesn't say what the Advisor actually decided
-        # (e.g. Scheduling Advisor consulted while still proposing times vs.
-        # just confirming a slot are both "schedule_appointment" calls, but
-        # map to different actions) -- so read each Advisor's own stashed
-        # structured verdict for this session instead of guessing from the
-        # tool name alone. See sms_conversations.json: the confirming turn
-        # is labeled "end", not "schedule".
-        if consulted_with == "schedule_appointment":
-            result = self.scheduling_advisor.get_last_result(session_id)
-            if result.confirmed:
-                # The candidate just approved a specific slot the Scheduling
-                # Advisor proposed. Per the spec, it's the MAIN AGENT that
-                # "proceeds to schedule... confirming date and time" -- so
-                # this is where the booking actually gets written.
-                book_slot(result.confirmed_date, result.confirmed_time)
+        action, note = Action.CONTINUE, None
+        if scheduling is not None and scheduling.confirmed:
+            booked, note = self._book(session_id, scheduling)
+            if booked:
                 action = Action.END
-            else:
-                action = Action.SCHEDULE
-        elif consulted_with == "decide_whether_to_finish_conversation":
-            result = self.exit_advisor.get_last_result(session_id)
-            action = Action.END if result.should_end else Action.CONTINUE
-        else:
-            action = Action.CONTINUE
+            else:   # taken by someone else since the Advisor checked it: offer the nearest free times instead
+                scheduling = self._ask_scheduling_again(session_id)
+                action = Action.SCHEDULE if scheduling is not None and scheduling.proposed_slots else Action.CONTINUE
+                reply_text = self._rewrite(session_id, text, "The time the candidate chose was just taken by someone "
+                                           "else. " + self._advice(scheduling=scheduling))
+        elif scheduling is not None and scheduling.proposed_slots:
+            action = Action.SCHEDULE   # times were offered (sms_conversations.json labels this turn "schedule")
+        elif exit_verdict is not None and exit_verdict.should_end:
+            action = Action.END
 
-        return AgentDecision(action=action, reply_text=reply_text)
+        if reply_text.startswith(STOPPED):   # the model kept calling tools: write the SMS from what they answered
+            reply_text = self._rewrite(session_id, text, self._advice(scheduling=scheduling, exit=exit_verdict))
+
+        reasoning = "; ".join(filter(None, [
+            f"advisors consulted: {', '.join(consulted) or 'none'}",
+            scheduling and f"scheduling: {scheduling.status or scheduling.decision}",
+            exit_verdict and f"exit: {exit_verdict.reply_text}",
+            note,
+        ]))
+        return AgentDecision(action=action, reply_text=reply_text, reasoning=reasoning)
+
+    def _book(self, session_id, result):
+        """Books the agreed slot. Returns (True if the candidate holds it now, a note for the reasoning).
+        If the candidate moved the interview, the slot they booked before is released."""
+        slot = f"{result.confirmed_date} {result.confirmed_time:%H:%M}"
+        previous = self.booked.get(session_id)
+        if slot == previous:
+            return True, f"{slot} was already booked by this candidate"   # e.g. "thanks!" after the booking
+        if not book_slot(result.confirmed_date, result.confirmed_time):
+            return False, f"{slot} was taken meanwhile"
+        if previous:
+            old = datetime.strptime(previous, "%Y-%m-%d %H:%M")
+            release_slot(old.date(), old.time())
+        self.booked[session_id] = slot
+        return True, f"booked {slot}" + (f", released {previous}" if previous else "")
+
+    def _ask_scheduling_again(self, session_id):
+        """The slot is no longer free, so the Scheduling Advisor now offers the nearest free ones."""
+        self.scheduling_advisor.new_turn(session_id)
+        self.scheduling_advisor.ask("", session_id=session_id)
+        return self.scheduling_advisor.get_last_result(session_id)
+
+    @staticmethod
+    def _advice(**results):
+        """The Advisors' answers as text for the model."""
+        answers = {name: r.model_dump(mode="json") for name, r in results.items() if r is not None}
+        return "Write the SMS to the candidate from these advisors' answers: " + json.dumps(answers)
+
+    def _rewrite(self, session_id, text, facts):
+        """The model (without tools) writes this turn's SMS again from `facts`, in the candidate's language, and the
+        new SMS replaces the old reply in the conversation history."""
+        history = self._get_history(session_id).messages
+        earlier = history[:-2] if history and history[-1].type == "ai" else history   # without this turn
+        messages = self.prompt.format_messages(history=earlier, input=f"{text}\n\n[{facts}]", agent_scratchpad=[])
+        reply = self.llm.invoke(messages).content
+        if history and history[-1].type == "ai":
+            history[-1] = AIMessage(content=reply)
+        return reply

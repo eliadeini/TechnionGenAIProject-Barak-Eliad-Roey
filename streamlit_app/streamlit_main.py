@@ -1,34 +1,17 @@
 """Streamlit UI of the SMS recruiting chatbot, in place of the SMS channel. The candidate writes the first SMS, and
 every message goes to app.main.handle_message.
 Run:  streamlit run streamlit_app/streamlit_main.py"""
-import os
-import sqlite3
 import sys
 import traceback
 import uuid
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import streamlit as st
 
 ROOT = str(Path(__file__).resolve().parents[1])
 if ROOT not in sys.path:   # streamlit runs this file as a script, and again on every rerun
     sys.path.insert(0, ROOT)
-
-# Streamlit Community Cloud runs Debian 11, whose SQLite is 3.34: Chroma needs 3.35 and the calendar's unixepoch()
-# needs 3.38. pysqlite3-binary (requirements.txt, Linux only) brings a newer one; Windows and macOS have one.
-if sqlite3.sqlite_version_info < (3, 38):
-    import pysqlite3
-    sys.modules["sqlite3"] = pysqlite3
-
-# Streamlit Community Cloud keeps the key in the app's Secrets, locally it is in .env
-try:
-    for key in ("OPENAI_API_KEY", "EXIT_DTYPE"):
-        if key not in os.environ and key in st.secrets:
-            os.environ[key] = st.secrets[key]
-except FileNotFoundError:   # no secrets.toml: running locally
-    pass
 
 from app.main import handle_message, store, warm_up  # noqa: E402
 
@@ -63,19 +46,18 @@ try:
     load_agents()
 except Exception:   # e.g. no OPENAI_API_KEY, SQL Server is off, or the local Exit Advisor model did not load
     traceback.print_exc()   # the details go to the server log only: an OpenAI error quotes part of the key
-    st.error("The chatbot could not start (the error is in the server log). Usually it is OPENAI_API_KEY: the .env "
-             "file locally, the app's Secrets on the cloud. It can also be SQL Server (the calendar) or the local Exit "
-             "Advisor model.")
+    st.error("The chatbot could not start (the error is in the server log). Usually it is OPENAI_API_KEY in the .env "
+             "file. It can also be SQL Server (the calendar) or the local Exit Advisor model.")
     st.stop()
 
 st.session_state.setdefault("session_id", str(uuid.uuid4()))   # one conversation per browser session
 st.session_state.setdefault("messages", [])   # [{"role": "user" | "assistant", "content": str, "decision": dict}, ...]
 
 
-def israel_now():
-    """Israel time, also on a cloud server whose clock is UTC. Without seconds: st.time_input drops them, and the
-    first SMS checks whether the widgets still hold this time."""
-    return datetime.now(ZoneInfo("Asia/Jerusalem")).replace(tzinfo=None, second=0, microsecond=0)
+def now():
+    """The local time without seconds: st.time_input drops them, and the first SMS checks whether the widgets still
+    hold this time."""
+    return datetime.now().replace(second=0, microsecond=0)
 
 
 with st.sidebar:
@@ -84,7 +66,7 @@ with st.sidebar:
              "or a day in 2024 for the time of the course's conversations.")
     # a fixed default: one that changes on every rerun would reset the widgets. The first SMS of a conversation
     # moves it to its own time (below)
-    start = st.session_state.setdefault("start", israel_now())
+    start = st.session_state.setdefault("start", now())
     day = st.date_input("Date", value=start.date())
     hour = st.time_input("Time", value=start.time())
     if st.button("New conversation"):
@@ -121,9 +103,14 @@ if at_limit:
     st.info(f"The demo stops at {MAX_MESSAGES} messages. Press New conversation to start again.")
 if user_text := st.chat_input("Type an SMS...", max_chars=500, disabled=at_limit):
     st.session_state.messages.append({"role": "user", "content": user_text})
-    when = datetime.combine(day, hour)
-    if when == start and len(st.session_state.messages) == 1:   # the default kept at the first SMS: now
-        when = st.session_state.start = israel_now()
+    if len(st.session_state.messages) == 1:   # the first SMS: the time in the sidebar
+        when = datetime.combine(day, hour)
+        if when == start:   # the default kept: now
+            when = st.session_state.start = now()
+        st.session_state.first_sms = (when, datetime.now())   # its time in the conversation, and on the real clock
+    else:   # a later SMS: the first one's time plus the real time that passed since it was sent
+        first_time, first_sent = st.session_state.first_sms
+        when = first_time + (datetime.now() - first_sent)
     with st.chat_message("user"):
         show_text(user_text)
     with st.chat_message("assistant"):

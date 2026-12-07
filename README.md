@@ -111,10 +111,11 @@ Then:
 streamlit run streamlit_app/streamlit_main.py
 ```
 
-The sidebar sets the time of the conversation: by default the time of its first SMS, which every later SMS of
-the conversation keeps, or a day in 2024 for the time of the course's conversations. db_Tech.sql holds the days of 2024 only, so when the app starts the Scheduling Advisor adds to
-`dbo.Schedule` the days up to a year from today, by the same rules (it only inserts rows, and only when less than
-30 days are left).
+The sidebar sets the time of the conversation's first SMS: now by default, or a day in 2024 for the time of the
+course's conversations. Every later SMS is that time plus the real time that passed since the first one.
+
+db_Tech.sql holds the days of 2024 only. When the app starts (`warm_up`), it adds to `dbo.Schedule` the days up to
+30 days from today, by the same rules, if they are missing. It only inserts rows; the 2024 rows and every booking stay.
 
 ### Or run the CLI:
 
@@ -174,9 +175,9 @@ app/
 ├── exit_advisor/               # the Exit Advisor: the local fine-tuned model
 ├── embedding/embedding.py      # the offline embedding step: the job description PDF -> Chroma
 ├── fine_tuning/                # fine_tune.py (SFT with TRL + LoRA, and the eval) and its JSONL train / test files
-├── tools/calendar_tools.py     # the SQL Server calendar: book_slot
+├── tools/calendar_tools.py     # the SQL Server calendar: book_slot, release_slot, get_slots
 ├── schemas.py                  # AgentDecision and the Advisors' results
-└── consts.py                   # DEFAULT_MODEL
+└── consts.py                   # DEFAULT_MODEL, REASONING_EFFORT
 data/                           # the job description PDF and sms_conversations.json (the course's labelled conversations)
 models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor
 streamlit_app/                  # __init__.py, streamlit_main.py
@@ -196,15 +197,14 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
 - **Every Advisor reads the whole conversation.** `app/main.py` keeps each session's turns (the format of
   sms_conversations.json) in a `ConversationStore`; an Advisor called as a tool reads its session from there,
   not only the question the Main Agent wrote.
-- **The SMS goes out in English.** The candidate may write in any language. `app/main.py` adds `ENGLISH_ONLY` after
-  the candidate's SMS in the user message of the Main Agent's prompt (`reply_in_english`), and the Info Advisor writes
-  its suggested message in English too.
+- **The SMS goes out in the candidate's language.** The Main Agent's prompt asks for it, and the Info Advisor writes
+  its suggested message in the candidate's language too. The UI stays in English.
 - **Scheduling Advisor.** The model only translates the candidate's wish into arguments of one of two functions
   (`sched` or `dont_sched`). It never sees the calendar: one SQL query finds the three free slots nearest to the
   wish, or confirms the exact slot the candidate agreed to. Every search reads the current slots of
   `dbo.Schedule` (the same table `book_slot` writes) and runs the query on a copy in memory. When the candidate
   agreed to a free slot, the result has `confirmed=True` with `confirmed_date` and `confirmed_time`, and the Main
-  Agent books it. A first message gets times only if it describes the candidate's work with Python.
+  Agent books it.
 - **Info Advisor.** Offline, separately from the chatbot, `app/embedding/embedding.py` splits the job description
   into chunks with LangChain's `RecursiveCharacterTextSplitter` and keeps them in Chroma, which embeds them with
   `OpenAIEmbeddings` (`text-embedding-3-small`), outside the repository in `~/.cache/recruiting-chatbot`
@@ -231,7 +231,8 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
 - [x] Initial project setup
 - [x] The three Advisors, the Main Agent, the Streamlit UI
 - [x] The evaluation notebook (Accuracy, Confusion Matrix) on this version of the Main Agent
-- [ ] See NOTES_FOR_THE_AGENTS.md: what the Main Agent needs before the whole system runs on gpt-6-luna
+- [x] The Main Agent: reasoning_effort, LangChain 1.x imports, the action from every Advisor consulted, booking and rescheduling
+- [ ] Re-run tests/test_evals.ipynb on the fixed Main Agent
 
 
 ---

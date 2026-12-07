@@ -3,12 +3,10 @@ The Streamlit UI calls `warm_up` once and `handle_message` for every SMS; `pytho
 import threading
 from datetime import datetime
 
-from langchain_core.prompts import HumanMessagePromptTemplate
-
-from app.exit_advisor.exit_advisor import ExitAdvisor   # imports app.advisors_common (prepare_skeleton_imports)
+from app.exit_advisor.exit_advisor import ExitAdvisor   # imports app.advisors_common, which loads .env first
 from app.info_advisor.info_advisor import InfoAdvisor
-from app.main_agent.main_agent import MainAgent   # importable only after app.advisors_common
-from app.scheduling_advisor.scheduling_advisor import SchedulingAdvisor
+from app.main_agent.main_agent import MainAgent
+from app.scheduling_advisor.scheduling_advisor import SchedulingAdvisor, SqlServerCalendar
 
 
 class ConversationStore:
@@ -29,23 +27,8 @@ class ConversationStore:
 
 store = ConversationStore()
 _agent = None
-_lock = threading.Lock()      # one turn at a time: the Main Agent keeps the session of the current turn in itself
+_lock = threading.Lock()         # one turn at a time: the Main Agent keeps the session of the current turn in itself
 _build_lock = threading.Lock()   # warm_up and the first turn can reach build() together
-# the SMS goes out in English, as in the data (a rule of the earlier Main Agent)
-ENGLISH_ONLY = ("The candidate may write in Hebrew, Spanish or any other language: read it, and write your answer, "
-                "the SMS to the candidate, only in English. Never answer in the candidate's language.")
-
-
-def reply_in_english(agent):
-    """Adds ENGLISH_ONLY after the candidate's SMS in the user message ("{input}") of the MainAgent's prompt, the one
-    its executor formats in every turn. The history keeps the SMS as it was, and the MainAgent's file stays as it is.
-    Measured elsewhere and dropped: at the end of the first system message, 3 of 3 answers to a Hebrew SMS were in
-    Hebrew; as a last system message, 26 of 47 turns of the evaluation called Advisors until max_iterations (14 of 60
-    without it)."""
-    for message in agent.prompt.messages:
-        if isinstance(message, HumanMessagePromptTemplate) and message.prompt.template == "{input}":
-            message.prompt.template = f"{{input}}\n\n({ENGLISH_ONLY})"
-    return agent
 
 
 def build():
@@ -53,15 +36,19 @@ def build():
     global _agent
     with _build_lock:
         if _agent is None:
-            _agent = reply_in_english(MainAgent(ExitAdvisor(memory=store), SchedulingAdvisor(memory=store),
-                                                InfoAdvisor(memory=store)))
+            # booked: the Main Agent books and releases, the Scheduling Advisor reads the candidate's slot
+            _agent = MainAgent(ExitAdvisor(memory=store), SchedulingAdvisor(memory=store), InfoAdvisor(memory=store),
+                               booked=store.booked)
     return _agent
 
 
 def warm_up():
-    """Builds the agents and loads the local Exit Advisor model before the first SMS, so the first candidate does not
-    wait for the loading."""
-    build().exit_advisor.load_model()
+    """Once, before the first SMS: builds the agents, makes sure the SQL Server calendar has the next 30 days
+    (db_Tech.sql holds 2024 only) and loads the local Exit Advisor model, so the first candidate does not wait."""
+    agent = build()
+    if isinstance(agent.scheduling_advisor.db, SqlServerCalendar):
+        SqlServerCalendar.extend()
+    agent.exit_advisor.load_model()
 
 
 def handle_message(session_id: str, text: str, timestamp):
@@ -81,16 +68,12 @@ def handle_message(session_id: str, text: str, timestamp):
             del history[saved:]   # its executor may have finished and saved the SMS and a reply never sent
             raise
         store.add(session_id, "recruiter", decision.reply_text, timestamp)
-
-        # the slot confirmed in this turn stays this candidate's, also if they write again
-        result = agent.scheduling_advisor.get_last_result(session_id)
-        if decision.action.value == "end" and result is not None and result.confirmed:
-            store.booked[session_id] = f"{result.confirmed_date} {result.confirmed_time:%H:%M}"
         return decision
 
 
 def main():
     """A terminal chat for manual testing; every message is sent now."""
+    warm_up()
     print("Write an SMS as the candidate (an empty line ends).")
     while text := input("> ").strip():
         decision = handle_message("terminal", text, datetime.now())
