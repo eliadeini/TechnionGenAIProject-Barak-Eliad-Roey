@@ -8,16 +8,12 @@ from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
+from langchain_classic.agents import AgentExecutor, create_openai_tools_agent
+from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_openai import ChatOpenAI
 
 from app.consts import DEFAULT_MODEL
-
-try:   # LangChain 1.x moved the classic agents to langchain_classic
-    from langchain_classic.agents import AgentExecutor, create_openai_tools_agent
-except ImportError:   # LangChain 0.3
-    from langchain.agents import AgentExecutor, create_openai_tools_agent
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,16 +31,11 @@ def prepare_skeleton_imports():
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))
     import langchain.agents
-    for name, value in (("create_openai_tools_agent", create_openai_tools_agent), ("AgentExecutor", AgentExecutor)):
-        if not hasattr(langchain.agents, name):
-            setattr(langchain.agents, name, value)
-    try:
-        import langchain.memory  # noqa: F401
-    except ImportError:
-        from langchain_community.chat_message_histories import ChatMessageHistory
-        memory = types.ModuleType("langchain.memory")
-        memory.ChatMessageHistory = ChatMessageHistory
-        sys.modules["langchain.memory"] = memory
+    langchain.agents.create_openai_tools_agent = create_openai_tools_agent
+    langchain.agents.AgentExecutor = AgentExecutor
+    memory = types.ModuleType("langchain.memory")
+    memory.ChatMessageHistory = InMemoryChatMessageHistory
+    sys.modules["langchain.memory"] = memory
 
 
 prepare_skeleton_imports()
@@ -58,44 +49,38 @@ def chat_model(**kwargs):
 
 
 def format_history(conversation):
-    """sms_conversations.json turns -> 'Recruiter: ...' lines, the input of every Advisor. A string passes as is."""
-    if isinstance(conversation, str):
-        return conversation
+    """sms_conversations.json turns -> 'Recruiter: ...' lines, the input of every Advisor."""
     return "\n".join(f'{t["speaker"].capitalize()}: {t["text"]}' for t in conversation)
 
 
 class AdvisorAgent(BaseAgent):
-    """BaseAgent.__init__ is not called: it builds a ChatOpenAI of its own (an Advisor gets its model from outside,
-    tests pass a fake one) and puts the tool calls of the turn before the user message. The attributes it sets are
-    set here, so every method of BaseAgent works as it is."""
+    """BaseAgent.__init__ is not called: it builds a ChatOpenAI of its own, without reasoning_effort and timeout (an
+    Advisor gets chat_model() or a model from outside, tests pass a fake one) and puts the tool calls of the turn
+    before the user message. The attributes it sets are set here, so every method of BaseAgent works as it is."""
 
-    def __init__(self, tools, system_prompt, verbose=False, use_memory=True, llm=None, tool_choice=None, memory=None):
+    def __init__(self, tools, system_prompt, verbose=False, llm=None, tool_choice=None, memory=None):
         self.memory = memory   # the ConversationStore of app/main.py; None = the Main Agent's question is the conversation
         self.tools = tools
         self.llm = llm or chat_model()
-        messages = [("system", system_prompt)]
-        if use_memory:
-            messages.append(MessagesPlaceholder(variable_name="history"))
-        # the tool calls of this turn after the user message: placed before it, the model saw its question as still
+        # no history placeholder: every call gets the whole conversation as its input (format_history).
+        # The tool calls of this turn after the user message: placed before it, the model saw its question as still
         # open and called the same tool again and again
-        messages += [("user", "{input}"), MessagesPlaceholder(variable_name="agent_scratchpad")]
-        self.prompt = ChatPromptTemplate.from_messages(messages)
+        self.prompt = ChatPromptTemplate.from_messages(
+            [("system", system_prompt), ("user", "{input}"), MessagesPlaceholder(variable_name="agent_scratchpad")])
 
         # tool_choice="required": every step of the model is a function call (the agent ends with a return_direct tool)
         llm = self.llm.bind(tool_choice=tool_choice, parallel_tool_calls=False) if tool_choice else self.llm
         agent = create_openai_tools_agent(llm, self.tools, self.prompt)
-        self.executor = AgentExecutor(agent=agent, tools=self.tools, verbose=verbose, return_intermediate_steps=True)
-        self.store = {}
-        self.runnable = RunnableWithMessageHistory(
-            self.executor, get_session_history=self._get_history,
-            input_messages_key="input", history_messages_key="history", output_messages_key="output",
-        ) if use_memory else self.executor
+        self.executor = AgentExecutor(agent=agent, tools=self.tools, verbose=verbose)
+        self.store = {}   # only BaseAgent._get_history reads it
+        self.runnable = self.executor
         self._last_result = {}
 
     def conversation(self, session_id, question):
         """The whole conversation of the session; without a store, the Main Agent's question stands for it."""
         if self.memory is not None and self.memory.turns(session_id):
             return self.memory.turns(session_id)
+        # local time, like ConversationStore.add; the Z keeps the format of sms_conversations.json
         return [{"speaker": "candidate", "text": question, "timestamp_utc": f"{datetime.now():%Y-%m-%dT%H:%M:%S}Z"}]
 
     def consult(self, session_id, compute):
@@ -104,7 +89,7 @@ class AdvisorAgent(BaseAgent):
         if session_id in self._last_result:
             previous = self.get_last_result(session_id)
             return json.dumps({"note": "This advisor already answered in this turn. Do not consult it again: write the SMS now.",
-                               "previous_answer": previous.model_dump(mode="json", exclude={"sources"}) if previous else None})
+                               "previous_answer": previous.model_dump(mode="json") if previous else None})
         try:
             result = compute()
         except Exception:   # a parse error, a timeout, a model that did not load: the turn goes on without it
@@ -113,7 +98,7 @@ class AdvisorAgent(BaseAgent):
         self.remember_result(session_id, result)
         if result is None:
             return json.dumps({"error": "The advisor gave no usable answer"})
-        return result.model_dump_json(exclude={"sources"})
+        return result.model_dump_json()
 
     def new_turn(self, session_id):
         """Called by app/main.py before every turn."""

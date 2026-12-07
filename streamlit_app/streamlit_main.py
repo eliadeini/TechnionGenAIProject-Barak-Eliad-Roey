@@ -1,5 +1,5 @@
-"""Streamlit UI of the SMS recruiting chatbot, in place of the SMS channel. The candidate starts with an SMS, or with
-the registration form, which writes their first SMS. Every message goes to app.main.handle_message.
+"""Streamlit UI of the SMS recruiting chatbot, in place of the SMS channel. The candidate writes the first SMS, and
+every message goes to app.main.handle_message.
 Run:  streamlit run streamlit_app/streamlit_main.py"""
 import os
 import sqlite3
@@ -12,10 +12,12 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # streamlit runs this file as a script
+ROOT = str(Path(__file__).resolve().parents[1])
+if ROOT not in sys.path:   # streamlit runs this file as a script, and again on every rerun
+    sys.path.insert(0, ROOT)
 
 # Streamlit Community Cloud runs Debian 11, whose SQLite is 3.34: Chroma needs 3.35 and the calendar's unixepoch()
-# needs 3.38. pysqlite3-binary (in both requirements files, Linux only) brings a newer one; Windows and macOS have one.
+# needs 3.38. pysqlite3-binary (requirements.txt, Linux only) brings a newer one; Windows and macOS have one.
 if sqlite3.sqlite_version_info < (3, 38):
     import pysqlite3
     sys.modules["sqlite3"] = pysqlite3
@@ -33,8 +35,22 @@ from app.main import handle_message, store, warm_up  # noqa: E402
 MAX_MESSAGES = 30   # a public demo spends the API budget: 15 turns per conversation
 
 st.set_page_config(page_title="Recruiting Chatbot", page_icon="💬")
+
+# A WhatsApp look. light-dark(light, dark) takes WhatsApp's color for the page's light or dark theme. The candidate's
+# bubbles go to the right, and a paragraph's direction follows its first letter, Hebrew or English
+st.markdown("""<style>
+.stApp, [data-testid="stHeader"], [data-testid="stBottom"] > div {background: light-dark(#ECE5DD, #0B141A)}
+.stApp h1 {background: light-dark(#075E54, #202C33); color: #FFFFFF; padding: 12px 16px; border-radius: 8px}
+[data-testid="stChatMessage"] {background: light-dark(#FFFFFF, #202C33); width: fit-content; max-width: 80%;
+    padding: 6px 12px; border-radius: 8px; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.15)}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {background: light-dark(#DCF8C6, #005C4B);
+    margin-left: auto}
+[data-testid^="stChatMessageAvatar"] {display: none}
+[data-testid="stChatMessageContent"] p {unicode-bidi: plaintext; text-align: start}
+</style>""", unsafe_allow_html=True)
+
 st.title("Recruiting Chatbot")
-st.caption("Python Developer position at Tech. You are the candidate: write the first SMS, or fill the registration form.")
+st.caption("Python Developer position at Tech. You are the candidate: write the first SMS.")
 st.caption("A demo: the messages go to the OpenAI API. Do not write personal details.")
 
 
@@ -45,10 +61,11 @@ def load_agents():
 
 try:
     load_agents()
-except Exception:   # e.g. a missing or wrong OPENAI_API_KEY, or the local Exit Advisor model did not load
-    traceback.print_exc()   # the details go to the server log (they are not shown: an OpenAI error quotes part of the key)
+except Exception:   # e.g. no OPENAI_API_KEY, SQL Server is off, or the local Exit Advisor model did not load
+    traceback.print_exc()   # the details go to the server log only: an OpenAI error quotes part of the key
     st.error("The chatbot could not start (the error is in the server log). Usually it is OPENAI_API_KEY: the .env "
-             "file locally, the app's Secrets on the cloud. It can also be the local Exit Advisor model.")
+             "file locally, the app's Secrets on the cloud. It can also be SQL Server (the calendar) or the local Exit "
+             "Advisor model.")
     st.stop()
 
 st.session_state.setdefault("session_id", str(uuid.uuid4()))   # one conversation per browser session
@@ -56,7 +73,8 @@ st.session_state.setdefault("messages", [])   # [{"role": "user" | "assistant", 
 
 
 def israel_now():
-    """Israel time, also on a cloud server whose clock is UTC."""
+    """Israel time, also on a cloud server whose clock is UTC. Without seconds: st.time_input drops them, and the
+    first SMS checks whether the widgets still hold this time."""
     return datetime.now(ZoneInfo("Asia/Jerusalem")).replace(tzinfo=None, second=0, microsecond=0)
 
 
@@ -92,22 +110,6 @@ def show_decision(decision):
             show_text(f"Reasoning: {decision.get('reasoning') or ''}")
 
 
-def registration_sms():
-    """The registration form writes the candidate's first SMS; the agents read it like any other SMS."""
-    with st.expander("Or fill the registration form"):
-        with st.form("registration"):
-            name = st.text_input("First name or nickname", max_chars=40)
-            years = st.number_input("Years of Python experience (optional)", min_value=0, max_value=50, value=None)
-            built = st.text_input("What have you built with Python? (optional)", max_chars=200)
-            if st.form_submit_button("Send"):
-                if name.strip():   # an empty field adds nothing: the agents ask about the experience
-                    experience = (f"I have {years} year{'' if years == 1 else 's'} of Python experience."
-                                  if years is not None else "")
-                    return " ".join(part for part in (f"Hi, I'm {name.strip()}.", experience, built.strip()) if part)
-                st.warning("Please write a first name or a nickname.")
-    return None
-
-
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         show_text(message["content"])
@@ -117,10 +119,7 @@ for message in st.session_state.messages:
 at_limit = len(st.session_state.messages) >= MAX_MESSAGES
 if at_limit:
     st.info(f"The demo stops at {MAX_MESSAGES} messages. Press New conversation to start again.")
-form_text = registration_sms() if not st.session_state.messages else None
-typed_text = st.chat_input("Type an SMS...", max_chars=500, disabled=at_limit)
-
-if user_text := typed_text or form_text:
+if user_text := st.chat_input("Type an SMS...", max_chars=500, disabled=at_limit):
     st.session_state.messages.append({"role": "user", "content": user_text})
     when = datetime.combine(day, hour)
     if when == start and len(st.session_state.messages) == 1:   # the default kept at the first SMS: now
@@ -129,18 +128,20 @@ if user_text := typed_text or form_text:
         show_text(user_text)
     with st.chat_message("assistant"):
         with st.spinner("Consulting the advisors..."):
+            # read before the turn: after a click, Streamlit stops the script at its next st.* call or access to
+            # st.session_state, and the result of the turn must be saved before that
+            session_id, messages = st.session_state.session_id, st.session_state.messages
             try:
-                booked_before = store.booked.get(st.session_state.session_id)
-                decision = handle_message(st.session_state.session_id, user_text, when)
+                booked_before = store.booked.get(session_id)
+                decision = handle_message(session_id, user_text, when)
                 details = decision.model_dump(mode="json")
-                booked_now = store.booked.get(st.session_state.session_id)
+                booked_now = store.booked.get(session_id)
                 details["booked_slot"] = booked_now if booked_now != booked_before else None   # booked in this turn
                 # saved before anything is drawn: a click during the turn reruns the page, and the reply must stay
-                st.session_state.messages.append({"role": "assistant", "content": decision.reply_text,
-                                                  "decision": details})
+                messages.append({"role": "assistant", "content": decision.reply_text, "decision": details})
             except Exception:   # e.g. a timeout of the OpenAI API
                 traceback.print_exc()   # the details go to the server log
-                st.session_state.messages.pop()   # the agents dropped it too: the candidate can send it again
+                messages.pop()   # the agents dropped it too: the candidate can send it again
                 st.error("Something went wrong, and the message was not sent. Please send it again.")
                 st.stop()
     st.rerun()   # draw the conversation from the saved messages, with the counter and the input state

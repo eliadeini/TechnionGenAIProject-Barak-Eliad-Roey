@@ -59,7 +59,7 @@
 - [x] Info Advisor: RAG over the job description PDF (embeddings in Chroma, cosine distance)
 - [x] Exit Advisor: Qwen2.5-0.5B-Instruct fine-tuned with SFT (TRL) and LoRA (PEFT), run locally (End / Stay)
 - [x] Booking in the recruiters' calendar (`dbo.Schedule` of db_Tech.sql) by the Main Agent
-- [x] Streamlit chat with a registration form
+- [x] Streamlit chat
 - [ ] Cloud deployment (the calendar is a SQL Server database)
 
 ---
@@ -111,8 +111,8 @@ Then:
 streamlit run streamlit_app/streamlit_main.py
 ```
 
-The sidebar sets the time of the next SMS: now by default, or a day in 2024 for the time of the course's
-conversations. db_Tech.sql holds the days of 2024 only, so when the app starts the Scheduling Advisor adds to
+The sidebar sets the time of the conversation: by default the time of its first SMS, which every later SMS of
+the conversation keeps, or a day in 2024 for the time of the course's conversations. db_Tech.sql holds the days of 2024 only, so when the app starts the Scheduling Advisor adds to
 `dbo.Schedule` the days up to a year from today, by the same rules (it only inserts rows, and only when less than
 30 days are left).
 
@@ -196,6 +196,9 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
 - **Every Advisor reads the whole conversation.** `app/main.py` keeps each session's turns (the format of
   sms_conversations.json) in a `ConversationStore`; an Advisor called as a tool reads its session from there,
   not only the question the Main Agent wrote.
+- **The SMS goes out in English.** The candidate may write in any language. `app/main.py` adds `ENGLISH_ONLY` after
+  the candidate's SMS in the user message of the Main Agent's prompt (`reply_in_english`), and the Info Advisor writes
+  its suggested message in English too.
 - **Scheduling Advisor.** The model only translates the candidate's wish into arguments of one of two functions
   (`sched` or `dont_sched`). It never sees the calendar: one SQL query finds the three free slots nearest to the
   wish, or confirms the exact slot the candidate agreed to. Every search reads the current slots of
