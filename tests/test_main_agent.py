@@ -5,6 +5,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import StructuredTool
 
 from app.main_agent import main_agent as main_agent_module
@@ -63,11 +64,27 @@ def calendar(monkeypatch):
     return calls
 
 
+class FakeModel:
+    """The Main Agent's model when it writes an SMS again: keeps what it was asked, answers `reply`."""
+
+    def __init__(self, reply):
+        self.reply, self.asked = reply, []
+
+    def invoke(self, messages):
+        self.asked.append(messages)
+        return AIMessage(content=self.reply)
+
+
 def make_agent(monkeypatch, scheduling=None, exit_verdict=None, booked=None):
     monkeypatch.setenv("OPENAI_API_KEY", "test")   # ChatOpenAI is built, never called
     sched, exit_ = FakeAdvisor(scheduling), FakeAdvisor(exit_verdict)
     agent = MainAgent(exit_, sched, FakeAdvisor(None), booked=booked)
     return agent
+
+
+def save_turn(agent, text, reply):
+    """What RunnableWithMessageHistory saves after the model's turn."""
+    agent._get_history("s").add_messages([HumanMessage(content=text), AIMessage(content=reply)])
 
 
 def play(agent, tools, output="Here is my answer."):
@@ -106,13 +123,19 @@ def test_moving_the_interview_releases_the_old_slot(monkeypatch, calendar):
     assert booked == {"s": "2024-04-05 14:00"}
 
 
-def test_slot_taken_meanwhile_offers_other_times(monkeypatch, calendar):
+def test_slot_taken_meanwhile_offers_other_times_written_by_the_model(monkeypatch, calendar):
     calendar.taken.add("2024-04-04 10:00")
     agent = make_agent(monkeypatch)
     agent.scheduling_advisor = FakeAdvisor(agreed("2024-04-04 10:00"), offer("2024-04-04 11:00"))
+    agent.llm = FakeModel("מצטערים, השעה נתפסה. מה לגבי 11:00?")
+    save_turn(agent, "יום חמישי ב-10 מתאים", "Great, see you Thursday at 10!")
     decision = play(agent, [SCHEDULING_TOOL], output="Great, see you Thursday at 10!")
-    assert decision.action == Action.SCHEDULE and decision.reply_text.startswith("Sorry, that time was just taken.")
-    assert calendar.booked == []
+    assert decision.action == Action.SCHEDULE and calendar.booked == []
+    assert decision.reply_text == "מצטערים, השעה נתפסה. מה לגבי 11:00?"   # no reply text in the code
+    asked = agent.llm.asked[0][-1].content
+    assert "just taken" in asked and "2024-04-04 11:00" in asked
+    # the history keeps the SMS that was sent, not the confirmation that was replaced
+    assert agent._get_history("s").messages[-1].content == decision.reply_text
 
 
 def test_an_advisor_without_a_result_does_not_stop_the_turn(monkeypatch, calendar):
@@ -129,8 +152,10 @@ def test_exit_advisor_ends_when_nothing_was_offered(monkeypatch, calendar):
 
 def test_langchain_stop_message_never_reaches_the_candidate(monkeypatch, calendar):
     agent = make_agent(monkeypatch, scheduling=offer("2024-04-04 10:00"))
+    agent.llm = FakeModel("Could you meet on Thursday at 10 AM?")
     decision = play(agent, [SCHEDULING_TOOL], output="Agent stopped due to max iterations.")
-    assert decision.reply_text == "Could you meet on Thursday, April 4 at 10 AM?"
+    assert decision.reply_text == "Could you meet on Thursday at 10 AM?" and decision.action == Action.SCHEDULE
+    assert "2024-04-04 10:00" in agent.llm.asked[0][-1].content   # written from the Scheduling Advisor's answer
 
 
 def test_user_message_comes_before_the_tool_calls_of_the_turn(monkeypatch):
@@ -138,3 +163,4 @@ def test_user_message_comes_before_the_tool_calls_of_the_turn(monkeypatch):
     names = [getattr(m, "variable_name", None) or type(m).__name__ for m in agent.prompt.messages]
     assert names.index("agent_scratchpad") == len(names) - 1
     assert agent.llm.reasoning_effort == "none"   # gpt-6-luna calls tools only with it
+    assert "language the candidate writes in" in agent.prompt.messages[0].prompt.template

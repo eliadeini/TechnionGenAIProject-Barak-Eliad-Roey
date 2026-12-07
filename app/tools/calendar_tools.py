@@ -6,7 +6,7 @@ schedules interviews for the "Python Dev" position.
 """
 
 import os
-from datetime import date as date_type, datetime as datetime_type, time as time_type
+from datetime import date as date_type, time as time_type
 
 import pyodbc
 
@@ -25,20 +25,6 @@ CONNECTION_STRING = os.environ.get(
 
 def _get_connection():
     return pyodbc.connect(CONNECTION_STRING)
-
-
-def get_next_three_dates(after: datetime_type):
-    """Return the next 3 available (date, time) slots for POSITION, strictly
-    after `after` (a datetime), nearest first."""
-    with _get_connection() as conn:
-        rows = conn.cursor().execute(
-            "SELECT TOP 3 [date], [time] FROM dbo.Schedule "
-            "WHERE position = ? AND available = 1 "
-            "  AND ([date] > ? OR ([date] = ? AND [time] > ?)) "
-            "ORDER BY [date], [time]",
-            POSITION, after.date(), after.date(), after.time(),
-        ).fetchall()
-    return [(row[0], row[1]) for row in rows]
 
 
 def get_slots(first_day: date_type):
@@ -61,7 +47,7 @@ def last_date():
 
 def add_slots(rows) -> int:
     """Insert (date, time, position, available) rows into dbo.Schedule.
-    Used only by app/tools/extend_calendar.py. Returns the rows added."""
+    Used by SqlServerCalendar.extend (app/scheduling_advisor). Returns the rows added."""
     with _get_connection() as conn:
         cursor = conn.cursor()
         cursor.fast_executemany = True

@@ -28,7 +28,6 @@ PyPDF2==3.0.1
 pyodbc==5.5.0
 # the Scheduling Advisor searches a copy of the free slots in SQLite (in memory)
 sqlalchemy==2.1.9
-pysqlite3-binary==0.5.4.post2 ; sys_platform == "linux" and platform_machine == "x86_64"   # SQLite 3.38+ where the system's is older
 numpy==2.5.5
 pandas==3.1.1
 

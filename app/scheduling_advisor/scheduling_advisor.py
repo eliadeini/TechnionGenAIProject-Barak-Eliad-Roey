@@ -1,8 +1,7 @@
 """Scheduling Advisor: is it time to offer an interview, and which slots of dbo.Schedule (db_Tech.sql) are free.
 The model only translates the conversation into the arguments of sched or dont_sched; it never sees the calendar.
 One SQL query searches and validates (a free slot is the nearest slot to itself), and its result is the answer
-(return_direct=True), so one call to the model is enough.
-A first message gets one more call before it: a yes/no question about work with Python (first_message)."""
+(return_direct=True), so one call to the model is enough."""
 from datetime import datetime, timedelta
 from typing import Literal, Optional
 
@@ -178,13 +177,6 @@ SEARCH = text("""
     LIMIT    3
 """).bindparams(bindparam("refused", expanding=True))   # expanding: NOT IN gets every value of the list
 
-# only a slot that is still free is taken, so two candidates never get the same slot
-BOOK = text("""
-    UPDATE Schedule SET available = 0
-    WHERE  position = :position AND available = 1 AND date || ' ' || time = :slot
-""")
-
-
 class ScheduleDB:
     """A SQLite copy of the Schedule table of db_Tech.sql. The tests and the notebook keep their calendar here;
     SqlServerCalendar runs SEARCH on one in memory."""
@@ -232,26 +224,21 @@ class ScheduleDB:
                   "first_hour": hours[0], "last_hour": hours[-1]}
         return pd.read_sql(SEARCH, con=self.engine, params=params)
 
-    def book(self, slot):
-        """True = the slot was free, and now it is ours"""
-        with self.engine.begin() as connection:
-            return connection.execute(BOOK, {"position": POSITION, "slot": slot}).rowcount == 1
-
 
 class SqlServerCalendar:
     """The calendar the Main Agent books in: dbo.Schedule on SQL Server, through the connection of
-    app/tools/calendar_tools.py (TECH_DB_CONNECTION_STRING). Building it writes nothing: the days after 2024 are added
-    only on purpose, with `python -m app.tools.extend_calendar` (extend below)."""
+    app/tools/calendar_tools.py (TECH_DB_CONNECTION_STRING). app.main.warm_up() calls extend() once when the app
+    starts."""
 
     @staticmethod
-    def extend(days_ahead=365):
-        """db_Tech.sql holds 2024 only, so a conversation of today would find no slot. When the calendar ends less
-        than 30 days from today, ScheduleDB.slots adds the days after its end (from today at the earliest) up to
-        days_ahead days from today. Existing rows and their bookings stay as they are. Returns the rows added."""
+    def extend(days_ahead=30):
+        """db_Tech.sql holds 2024 only, so a conversation of today would find no slot. When the calendar ends before
+        days_ahead days from today, ScheduleDB.slots adds the days after its end (from today at the earliest) up to
+        that day. Existing rows and their bookings stay as they are. Returns the rows added."""
         from app.tools import calendar_tools   # pyodbc: only the app needs it, the tests do not
         today = datetime.now().date()
         last = calendar_tools.last_date()
-        if last is not None and last >= today + timedelta(days=30):
+        if last is not None and last >= today + timedelta(days=days_ahead):
             return 0
         first = max(today, last + timedelta(days=1)) if last is not None else today
         df = ScheduleDB.slots(f"{first}", f"{today + timedelta(days=days_ahead)}")
@@ -299,14 +286,6 @@ def slots_text(slots):
     return ", or ".join(parts)
 
 
-EXPERIENCE_QUESTION = """Does the SMS below describe the candidate's own work with Python? Answer with one word: yes or no.
-yes: more than one year with Python (35 or less), a job, or projects they built. "4 yrs Python dev", "I build Django APIs at work".
-no: no Python work, one year or less, a time or an interview request alone, a claim with no facts, or more than 35 years.
-"let's have an interview tomorrow at 9", "I am pro, give me the job", "I know everything about Python", "hi, about the job".
-
-SMS: {text}"""
-
-
 class SchedulingAdvisor(AdvisorAgent):
     """Proposes and validates interview slots based on the conversation so far."""
 
@@ -322,21 +301,7 @@ class SchedulingAdvisor(AdvisorAgent):
         """The Main Agent's tool call (as_tool): the whole conversation of the session, and the slot it booked."""
         conversation = self.conversation(session_id, question)
         booked = self.memory.booked.get(session_id) if self.memory is not None else None
-        return self.consult(session_id, lambda: self.first_message(conversation)
-                            or self.propose_slots(conversation, booked))
-
-    def first_message(self, conversation):
-        """The first message gets times only if it describes work with Python, as in every train conversation of
-        sms_conversations.json. A separate yes/no question: the same rule in the long prompt changed the answers of
-        other cases. None = go on to propose_slots"""
-        if any(turn["speaker"] == "recruiter" for turn in conversation):
-            return None
-        sms = " ".join(turn["text"] for turn in conversation)
-        answer = self.llm.invoke(EXPERIENCE_QUESTION.format(text=sms)).content.strip().lower()
-        if answer.startswith("yes"):
-            return None
-        return SchedulingAdvisorResult(decision="Don't Sched", status="too early",
-                                       reason="first message: no Python experience yet, ask about it before times")
+        return self.consult(session_id, lambda: self.propose_slots(conversation, booked))
 
     def _build_tools(self):
         """The time of the conversation and the booked slot come from the code: the model cannot change them"""

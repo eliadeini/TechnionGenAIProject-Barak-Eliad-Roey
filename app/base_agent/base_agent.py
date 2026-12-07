@@ -11,8 +11,7 @@ class BaseAgent:
     def __init__(self, tools, system_prompt, model=DEFAULT_MODEL, temperature=0, verbose=False, **kwargs):
         self.tools = tools
         # reasoning_effort=None (a model not in REASONING_EFFORT) sends no such parameter
-        self.llm = ChatOpenAI(model=model, temperature=temperature, timeout=60,
-                              reasoning_effort=REASONING_EFFORT.get(model))
+        self.llm = ChatOpenAI(model=model, temperature=temperature, reasoning_effort=REASONING_EFFORT.get(model))
         messages = [("system", system_prompt)]
         messages.append(MessagesPlaceholder(variable_name="history"))
         # The tool calls of this turn come AFTER the user message: with the scratchpad first, the model saw the

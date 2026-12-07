@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from sqlalchemy import text as sql
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
@@ -27,7 +28,7 @@ from app.exit_advisor import exit_advisor as exit_module
 from app.exit_advisor.exit_advisor import INSTRUCTIONS, ExitAdvisor, normalize, predict
 from app.fine_tuning import fine_tune
 from app.info_advisor.info_advisor import InfoAdvisor, InfoAdvisorResult, retrieve
-from app.main import ENGLISH_ONLY, ConversationStore, reply_in_english
+from app.main import ConversationStore
 from app.main_agent.main_agent import MainAgent
 from app.scheduling_advisor.scheduling_advisor import (ScheduleDB, SchedulingAdvisor, SchedulingAdvisorResult, list_dates,
                                                        slots_text)
@@ -122,12 +123,6 @@ def test_nothing_is_found_after_the_end_of_the_calendar(db):
     assert search(db, ["next Friday"], ["morning"]) == []   # not a date and not an hour
 
 
-def test_slot_cannot_be_booked_twice(db):
-    slot = search(db, ["2024-04-04"], ["09:00"])[0]
-    assert db.book(slot) is True
-    assert db.book(slot) is False
-
-
 # ---------- Scheduling Advisor ----------
 
 def advise(db, answer, booked=None):
@@ -136,14 +131,6 @@ def advise(db, answer, booked=None):
     advice = SchedulingAdvisor(llm, db).propose_slots(conversation, booked)
     assert len(llm.seen) == 1   # one call to the model is enough
     return advice, llm
-
-
-def test_first_message_gets_times_only_with_python_work(db):
-    first = [{"speaker": "candidate", "text": "Hi, let's have an interview tomorrow at 9AM", "timestamp_utc": "2024-04-03T15:12:00Z"}]
-    assert SchedulingAdvisor(fake_llm(AIMessage(content="No")), db).first_message(first).status == "too early"
-    assert SchedulingAdvisor(fake_llm(AIMessage(content="yes")), db).first_message(first) is None
-    answered = [{"speaker": "recruiter", "text": "What have you built with Python?"}] + first
-    assert SchedulingAdvisor(fake_llm(), db).first_message(answered) is None   # not the first message: no question
 
 
 @pytest.mark.parametrize("question", [False, True])   # True: "the first one works, what's the office address?"
@@ -187,7 +174,8 @@ def test_hours_without_the_zero(db):
 def test_thanks_after_the_booking(db):
     # the slot is not free any more, but it belongs to this candidate
     slot = search(db, ["2024-04-04"], ["09:00"])[0]
-    assert db.book(slot)
+    with db.engine.begin() as connection:   # booked by this candidate
+        connection.execute(sql("UPDATE Schedule SET available = 0 WHERE date || ' ' || time = :slot"), {"slot": slot})
     thanks = call("sched", reason="", agreed=True, days=[slot[:10]], hours=[slot[11:]])
     advice, _ = advise(db, thanks, booked=slot)
     assert advice.status == "agreed" and advice.proposed_slots == [slot]
@@ -385,7 +373,8 @@ def test_warm_up_loads_the_exit_model_once(monkeypatch):
     monkeypatch.setattr(exit_module, "load_pipeline", lambda: loads.append(1) or "pipe")
     monkeypatch.setattr(exit_module, "predict", lambda pipe, text: "Stay")
     advisor = ExitAdvisor()
-    monkeypatch.setattr(main, "_agent", SimpleNamespace(exit_advisor=advisor))   # build() returns it as is
+    # build() returns it as is; a calendar that is not SQL Server is not extended
+    monkeypatch.setattr(main, "_agent", SimpleNamespace(exit_advisor=advisor, scheduling_advisor=SimpleNamespace(db=None)))
     main.warm_up()
     assert len(loads) == 1
     assert advisor.predict_text("Candidate: hi") == "Stay" and len(loads) == 1   # the answer does not load it again
@@ -430,21 +419,11 @@ def test_the_eval_prints_accuracy_and_the_confusion_matrix_of_both_models(tmp_pa
 
 # ---------- the app: main.py and the Streamlit UI ----------
 
-def test_reply_in_english_adds_the_rule_once_after_the_sms_in_the_user_message(db, monkeypatch):
-    # the prompt of the real MainAgent; BaseAgent's ChatOpenAI needs a key
-    monkeypatch.setattr(base_agent_module, "ChatOpenAI", lambda **kwargs: fake_llm())
-    agent = MainAgent(ExitAdvisor(predict=lambda text: "Stay"), SchedulingAdvisor(fake_llm(), db),
-                      InfoAdvisor(llm=fake_llm(), retriever=lambda q, k: []))
-    reply_in_english(reply_in_english(agent))
-    messages = agent.prompt.format_messages(input="שלום, ראיתי את המשרה", history=[], agent_scratchpad=[])
-    assert [m.type for m in messages] == ["system", "human"] and ENGLISH_ONLY not in messages[0].content
-    assert messages[1].content == f"שלום, ראיתי את המשרה\n\n({ENGLISH_ONLY})"
-
-
 def test_the_ui_puts_the_repo_root_on_sys_path_once(monkeypatch):
     # Streamlit runs the file again on every click: the repo root goes on sys.path in the first run only
     monkeypatch.setattr(sys, "path", sys.path[:])
-    monkeypatch.setattr(main, "_agent", SimpleNamespace(exit_advisor=SimpleNamespace(load_model=lambda: None)))
+    monkeypatch.setattr(main, "_agent", SimpleNamespace(exit_advisor=SimpleNamespace(load_model=lambda: None),
+                                                        scheduling_advisor=SimpleNamespace(db=None)))
     root = Path(__file__).resolve().parents[1]
     page = AppTest.from_file(str(root / "streamlit_app" / "streamlit_main.py"), default_timeout=30)
     page.run()
@@ -500,7 +479,8 @@ def click_during_the_turn():
 
 
 def open_page(monkeypatch, handle_message):
-    monkeypatch.setattr(main, "_agent", SimpleNamespace(exit_advisor=SimpleNamespace(load_model=lambda: None)))
+    monkeypatch.setattr(main, "_agent", SimpleNamespace(exit_advisor=SimpleNamespace(load_model=lambda: None),
+                                                        scheduling_advisor=SimpleNamespace(db=None)))
     monkeypatch.setattr(main, "handle_message", handle_message)
     root = Path(__file__).resolve().parents[1]
     return AppTest.from_file(str(root / "streamlit_app" / "streamlit_main.py"), default_timeout=30).run()
@@ -536,7 +516,7 @@ def test_build_builds_the_agents_once_also_from_two_threads(monkeypatch):
     def slow_main_agent(*advisors, booked=None):
         built.append(advisors)
         time.sleep(0.3)
-        return SimpleNamespace(prompt=SimpleNamespace(messages=[]))   # reply_in_english finds no user message
+        return SimpleNamespace()
 
     monkeypatch.setattr(main, "_agent", None)
     monkeypatch.setattr(main, "MainAgent", slow_main_agent)

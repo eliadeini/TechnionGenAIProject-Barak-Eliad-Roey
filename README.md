@@ -114,13 +114,8 @@ streamlit run streamlit_app/streamlit_main.py
 The sidebar sets the time of the conversation's first SMS: now by default, or a day in 2024 for the time of the
 course's conversations. Every later SMS is that time plus the real time that passed since the first one.
 
-db_Tech.sql holds the days of 2024 only. To talk with the bot about dates from today on, add the days up to a year
-from today to `dbo.Schedule`, by the same rules, once (it only inserts rows, and only when less than 30 days are left;
-the app never does this by itself):
-
-```bash
-python -m app.tools.extend_calendar
-```
+db_Tech.sql holds the days of 2024 only. When the app starts (`warm_up`), it adds to `dbo.Schedule` the days up to
+30 days from today, by the same rules, if they are missing. It only inserts rows; the 2024 rows and every booking stay.
 
 ### Or run the CLI:
 
@@ -180,8 +175,7 @@ app/
 ├── exit_advisor/               # the Exit Advisor: the local fine-tuned model
 ├── embedding/embedding.py      # the offline embedding step: the job description PDF -> Chroma
 ├── fine_tuning/                # fine_tune.py (SFT with TRL + LoRA, and the eval) and its JSONL train / test files
-├── tools/calendar_tools.py     # the SQL Server calendar: book_slot, release_slot
-├── tools/extend_calendar.py    # adds the days after 2024 to dbo.Schedule, run on purpose
+├── tools/calendar_tools.py     # the SQL Server calendar: book_slot, release_slot, get_slots
 ├── schemas.py                  # AgentDecision and the Advisors' results
 └── consts.py                   # DEFAULT_MODEL, REASONING_EFFORT
 data/                           # the job description PDF and sms_conversations.json (the course's labelled conversations)
@@ -203,15 +197,14 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
 - **Every Advisor reads the whole conversation.** `app/main.py` keeps each session's turns (the format of
   sms_conversations.json) in a `ConversationStore`; an Advisor called as a tool reads its session from there,
   not only the question the Main Agent wrote.
-- **The SMS goes out in English.** The candidate may write in any language. `app/main.py` adds `ENGLISH_ONLY` after
-  the candidate's SMS in the user message of the Main Agent's prompt (`reply_in_english`), and the Info Advisor writes
-  its suggested message in English too.
+- **The SMS goes out in the candidate's language.** The Main Agent's prompt asks for it, and the Info Advisor writes
+  its suggested message in the candidate's language too. The UI stays in English.
 - **Scheduling Advisor.** The model only translates the candidate's wish into arguments of one of two functions
   (`sched` or `dont_sched`). It never sees the calendar: one SQL query finds the three free slots nearest to the
   wish, or confirms the exact slot the candidate agreed to. Every search reads the current slots of
   `dbo.Schedule` (the same table `book_slot` writes) and runs the query on a copy in memory. When the candidate
   agreed to a free slot, the result has `confirmed=True` with `confirmed_date` and `confirmed_time`, and the Main
-  Agent books it. A first message gets times only if it describes the candidate's work with Python.
+  Agent books it.
 - **Info Advisor.** Offline, separately from the chatbot, `app/embedding/embedding.py` splits the job description
   into chunks with LangChain's `RecursiveCharacterTextSplitter` and keeps them in Chroma, which embeds them with
   `OpenAIEmbeddings` (`text-embedding-3-small`), outside the repository in `~/.cache/recruiting-chatbot`
