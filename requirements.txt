@@ -1,32 +1,56 @@
+# Python 3.11+ (tested on 3.13). The versions are the ones the tests and the live run used;
+# the LangChain versions are the course's (LangChain lesson requirements).
+
 # LLM / agent framework
-langchain
-langchain-openai
-langchain-core
-openai
+langchain==1.2.0
+langchain-classic==1.0.0        # AgentExecutor / create_openai_tools_agent live here since LangChain 1.0
+langchain-community==0.4.1      # ChatMessageHistory
+langchain-core==1.2.5
+langchain-openai==1.1.6
+langchain-text-splitters==1.1.0
+# langchain 1.2.0 does not pin langgraph; a newer langgraph (1.0.10) breaks `import langchain.agents` in a clean install
+langgraph==1.0.5
+langgraph-prebuilt==1.0.5
+langgraph-checkpoint==3.0.1
+langgraph-sdk==0.3.1
+openai==2.14.0
 
 # Structured outputs (app/schemas.py)
-pydantic
+pydantic==2.14.4
 
 # Vector store for the Info Advisor's RAG over the job description
-chromadb
-langchain-chroma
+chromadb==1.5.9
+langchain-chroma==1.1.0
+PyPDF2==3.0.1
 
 # SQL connectivity for the Scheduling Advisor / app/tools/calendar_tools.py
 # (db_Tech.sql is SQL Server/T-SQL -- requires the "ODBC Driver 17 for SQL
 # Server" to be installed separately, pyodbc doesn't bundle it)
-pyodbc
+pyodbc==5.5.0
+# the Scheduling Advisor searches a copy of the free slots in SQLite (in memory)
+sqlalchemy==2.1.9
+pysqlite3-binary==0.5.4.post2 ; sys_platform == "linux" and platform_machine == "x86_64"   # SQLite 3.38+ where the system's is older
+numpy==2.5.5
+pandas==3.1.1
 
-# .env loading (app/config.py)
-python-dotenv
+# Exit Advisor: the local fine-tuned model (Qwen2.5-0.5B + the LoRA adapter in models/exit_advisor_lora)
+peft==0.22.0
+torch==2.15.0
+transformers==5.24.0
+trl==1.13.0                       # SFTTrainer: fine-tuning the Exit Advisor (app/fine_tuning/fine_tune.py)
+datasets==5.0.1                   # load_dataset for the JSONL training file
+seaborn==0.13.2                   # the confusion matrix heatmap of the eval
+
+# .env loading (app/advisors_common.py)
+python-dotenv==1.2.1
 
 # Streamlit UI (streamlit_app/)
-streamlit
+streamlit==1.67.0
 
-# Evaluation notebook (tests/test_evals.ipynb -- Accuracy, Confusion Matrix)
-scikit-learn
-matplotlib
-pandas
+# Evaluation notebook (Accuracy, Confusion Matrix)
+scikit-learn==1.9.1
+matplotlib==3.11.2
 jupyter
 
-# Tests (tests/test_main.py)
-pytest
+# Tests (tests/test_advisors.py)
+pytest==9.2.0
