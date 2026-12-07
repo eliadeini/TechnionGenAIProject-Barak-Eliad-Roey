@@ -11,8 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from app.exit_advisor.exit_advisor import (BASE_MODEL_ID, BASE_MODEL_REVISION, EXIT_ADAPTER_DIR, LABELS,
-                                           load_pipeline, predict)
+from app.exit_advisor.exit_advisor import BASE_MODEL_ID, BASE_MODEL_REVISION, EXIT_ADAPTER_DIR, load_pipeline, predict
 
 HERE = Path(__file__).resolve().parent
 TRAIN_FILE = HERE / "exit_train.jsonl"
@@ -64,14 +63,7 @@ def load_test_data():
         return [json.loads(line)["item"] for line in f if line.strip()]
 
 
-def run_eval(pipe, test_data):
-    """The same test file and grader for both models; predict() takes End / Stay out of the model's answer"""
-    y_true = [item["correct_label"] for item in test_data]
-    y_pred = [predict(pipe, item["conversation_text"]) for item in test_data]
-    return y_true, y_pred
-
-
-def report(name, test_data, y_true, y_pred):
+def report(name, test_data, y_pred):
     """accuracy_score, the confusion matrix (printed, and saved as a heatmap) and the mistakes of one model"""
     import matplotlib
     matplotlib.use("Agg")   # image files, no window
@@ -80,12 +72,13 @@ def report(name, test_data, y_true, y_pred):
     import seaborn as sns
     from sklearn.metrics import accuracy_score, confusion_matrix
 
+    y_true = [item["correct_label"] for item in test_data]
     accuracy = accuracy_score(y_true, y_pred)
     print(f"\n===== {name} =====")
     print("accuracy_score")
     print(accuracy)
 
-    labels = sorted(set(y_true) | set(y_pred) | set(LABELS))   # an answer that is neither End nor Stay gets its own row
+    labels = sorted(set(y_true) | set(y_pred))   # an answer that is neither End nor Stay gets its own row
     df_cm = pd.DataFrame(confusion_matrix(y_true, y_pred, labels=labels), index=labels, columns=labels)
     print("Confusion Matrix:\n")
     print(df_cm)
@@ -103,8 +96,8 @@ def report(name, test_data, y_true, y_pred):
     for item, pred in zip(test_data, y_pred):
         if pred != item["correct_label"]:
             last = item["conversation_text"].rsplit("Candidate: ", 1)[-1]
-            print(f'X  predicted: {pred:5} | correct: {item["correct_label"]:5} | conversation {item["conversation_id"]}, '
-                  f'turn {item["turn_id"]}: {last}')
+            print(f'X  predicted: {pred:5} | correct: {item["correct_label"]:5} | '
+                  f'conversation {item["conversation_id"]}, turn {item["turn_id"]}: {last}')
     return accuracy
 
 
@@ -114,7 +107,9 @@ def evaluate():
     results = {}
     for name, adapter_dir in (("base model", None), ("fine-tuned model", EXIT_ADAPTER_DIR)):
         pipe = load_pipeline(adapter_dir)
-        results[name] = report(name, test_data, *run_eval(pipe, test_data))
+        # the advisor's own predict(): the same system message and End / Stay parsing for both models
+        y_pred = [predict(pipe, item["conversation_text"]) for item in test_data]
+        results[name] = report(name, test_data, y_pred)
         del pipe   # one model in memory at a time
         gc.collect()
     print(f"\nbase model {results['base model']:.0%} -> fine-tuned model {results['fine-tuned model']:.0%}", flush=True)

@@ -2,21 +2,20 @@
 A local Qwen2.5-0.5B-Instruct with our LoRA adapter (app/fine_tuning/fine_tune.py) runs on the CPU at no cost per
 message. LocalExitModel wraps it as a LangChain chat model, so it runs through the AgentExecutor like the others."""
 import os
+import re
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
-from app import schemas
 from app.advisors_common import ROOT, AdvisorAgent, format_history
+from app.schemas import ExitAdvisorResult
 
 BASE_MODEL_ID = "Qwen/Qwen2.5-0.5B-Instruct"
 # the Hub snapshot the adapter was trained on: a later update of the model does not change it
 BASE_MODEL_REVISION = "7ae557604adf67be50417f59c2c2f167def9a775"
 EXIT_ADAPTER_DIR = ROOT / "models" / "exit_advisor_lora"   # written by app/fine_tuning/fine_tune.py
-
-ExitAdvisorResult = schemas.ExitAdvisorResult   # reply_text = the answer of the local model (End / Stay)
 
 INSTRUCTIONS = """# Identity
 You are the Exit Advisor of an SMS recruiting chatbot for a Python Developer position.
@@ -33,7 +32,7 @@ LABELS = ["End", "Stay"]
 def normalize(text):
     """Pull one of our labels out of the model's answer."""
     for label in LABELS:
-        if label.lower() in text.lower():
+        if re.search(rf"\b{label}\b", text, re.IGNORECASE):   # a whole word: not the "end" of "depends"
             return label
     return text.strip()
 
@@ -81,18 +80,16 @@ class LocalExitModel(BaseChatModel):
 
 
 class ExitAdvisor(AdvisorAgent):
-    def __init__(self, adapter_dir=EXIT_ADAPTER_DIR, predict=None, memory=None):
-        """adapter_dir=None = the base model (the baseline). predict: tests pass a function text -> label."""
-        self.adapter_dir = adapter_dir
+    def __init__(self, predict=None, memory=None):
+        """predict: tests pass a function text -> label."""
         self.pipe = None
         self._predict = predict
-        super().__init__(tools=[], system_prompt=INSTRUCTIONS, use_memory=False, llm=LocalExitModel(advisor=self),
-                         memory=memory)
+        super().__init__(tools=[], system_prompt=INSTRUCTIONS, llm=LocalExitModel(advisor=self), memory=memory)
 
     def load_model(self):
         """Loads the fine-tuned model now (app.main.warm_up); otherwise the first answer loads it."""
         if self._predict is None and self.pipe is None:   # stays None if loading fails, so the next call tries again
-            self.pipe = load_pipeline(self.adapter_dir)
+            self.pipe = load_pipeline()
 
     def predict_text(self, text):
         """One greedy answer for one conversation."""
@@ -106,5 +103,6 @@ class ExitAdvisor(AdvisorAgent):
         return self.consult(session_id, lambda: self.evaluate(self.conversation(session_id, question)))
 
     def evaluate(self, conversation) -> ExitAdvisorResult:
-        label = normalize(self.runnable.invoke({"input": format_history(conversation)})["output"])
+        # the answer of the local model (End / Stay), which predict() already normalized
+        label = self.runnable.invoke({"input": format_history(conversation)})["output"]
         return ExitAdvisorResult(reply_text=label, should_end=label == "End")

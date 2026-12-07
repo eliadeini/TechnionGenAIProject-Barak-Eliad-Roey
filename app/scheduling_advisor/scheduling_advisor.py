@@ -1,8 +1,8 @@
 """Scheduling Advisor: is it time to offer an interview, and which slots of dbo.Schedule (db_Tech.sql) are free.
 The model only translates the conversation into the arguments of sched or dont_sched; it never sees the calendar.
 One SQL query searches and validates (a free slot is the nearest slot to itself), and its result is the answer
-(return_direct=True), so one call to the model is enough."""
-import os
+(return_direct=True), so one call to the model is enough.
+A first message gets one more call before it: a yes/no question about work with Python (first_message)."""
 from datetime import datetime, timedelta
 from typing import Literal, Optional
 
@@ -29,12 +29,6 @@ class SchedulingAdvisorResult(schemas.SchedulingAdvisorResult):
     reason: Optional[str] = None
     proposed_slots: list[str] = []
     question: bool = False               # the candidate's message also asks something: answer it too
-
-
-def check_api_key():
-    """A clear message instead of a long error"""
-    if not os.getenv("OPENAI_API_KEY"):
-        raise RuntimeError("OPENAI_API_KEY is missing. Put it in the .env file of the project.")
 
 
 def conversation_time(conversation):
@@ -190,14 +184,9 @@ BOOK = text("""
     WHERE  position = :position AND available = 1 AND date || ' ' || time = :slot
 """)
 
-RELEASE = text("""
-    UPDATE Schedule SET available = 1
-    WHERE  position = :position AND date || ' ' || time = :slot
-""")
-
 
 class ScheduleDB:
-    """A SQLite copy of the Schedule table of db_Tech.sql. The tests and run_local.py keep their calendar here;
+    """A SQLite copy of the Schedule table of db_Tech.sql. The tests and the notebook keep their calendar here;
     SqlServerCalendar runs SEARCH on one in memory."""
 
     def __init__(self, db_file=None, frame=None):
@@ -209,15 +198,15 @@ class ScheduleDB:
         elif not inspect(self.engine).has_table("Schedule"):
             self.create()
 
-    def create(self, all_free=False, ranges=(COURSE_YEAR,)):
-        """The slots of every (first day, last day) in ranges; run_local.py adds a year from today."""
-        df = pd.concat([self.slots(first, last, all_free) for first, last in ranges])
+    def create(self, ranges=(COURSE_YEAR,)):
+        """The slots of every (first day, last day) in ranges, such as COURSE_YEAR and a year from today."""
+        df = pd.concat([self.slots(first, last) for first, last in ranges])
         df = df.drop_duplicates(["date", "time", "position"]).reset_index(drop=True)
         df.to_sql("Schedule", con=self.engine, if_exists="replace", index_label="ScheduleID")
         return len(df)
 
     @staticmethod
-    def slots(first_day, last_day, all_free=False):
+    def slots(first_day, last_day):
         """The rule of db_Tech.sql: every open day x 09:00-17:00 x four positions, about half of them free.
         The same seed for every range: the same calendar on every computer, and the 2024 slots never change."""
         dates = pd.DataFrame({"date": pd.date_range(first_day, last_day)})
@@ -228,14 +217,14 @@ class ScheduleDB:
         df["date"] = df["date"].dt.strftime("%Y-%m-%d")
         rng = np.random.default_rng(42)
         random_numbers = rng.integers(0, 100, len(df)) + rng.integers(0, 100, len(df))
-        df["available"] = 1 if all_free else (random_numbers / 200 >= 0.5).astype(int)
+        df["available"] = (random_numbers / 200 >= 0.5).astype(int)
         return df
 
     def get_next_three_dates(self, now, days, hours, refused=(), agreed=False, booked=None):
         """The three free slots nearest to the wish. days and hours: [one value] or [first, last]"""
         # one day + one hour = '2024-04-05 10:00', exactly like a slot; a range is longer, so it is never agreed
         wish = " ".join([*days, *hours])
-        if agreed:   # the day and the time the candidate agreed to are no longer refused
+        if agreed and len(days) == 1:   # the day and the time the candidate agreed to are no longer refused
             refused = [r for r in refused if r not in [days[0], wish]]
         # one value is a range with the same two ends
         params = {"position": POSITION, "now": now, "agreed": agreed, "wish": wish, "refused": list(refused),
@@ -248,24 +237,19 @@ class ScheduleDB:
         with self.engine.begin() as connection:
             return connection.execute(BOOK, {"position": POSITION, "slot": slot}).rowcount == 1
 
-    def release(self, slot):
-        """The slot is free again"""
-        with self.engine.begin() as connection:
-            connection.execute(RELEASE, {"position": POSITION, "slot": slot})
-
 
 class SqlServerCalendar:
     """The calendar the Main Agent books in: dbo.Schedule on SQL Server, through the connection of
     app/tools/calendar_tools.py (TECH_DB_CONNECTION_STRING)."""
 
-    def __init__(self, days_ahead=365):
-        self.extend(days_ahead)
+    def __init__(self):
+        self.extend()
 
     @staticmethod
-    def extend(days_ahead=365):
+    def extend():
         """db_Tech.sql holds 2024 only, so a conversation of today would find no slot. When the calendar ends less
         than 30 days from today, ScheduleDB.slots adds the days after its end (from today at the earliest) up to
-        days_ahead days from today. Existing rows and their bookings stay as they are. Returns the rows added."""
+        a year from today. Existing rows and their bookings stay as they are. Returns the rows added."""
         from app.tools import calendar_tools   # pyodbc: only the app needs it, the tests do not
         today = datetime.now().date()
         with calendar_tools._get_connection() as connection:
@@ -274,7 +258,7 @@ class SqlServerCalendar:
             if last is not None and last >= today + timedelta(days=30):
                 return 0
             first = max(today, last + timedelta(days=1)) if last is not None else today
-            df = ScheduleDB.slots(f"{first}", f"{today + timedelta(days=days_ahead)}")
+            df = ScheduleDB.slots(f"{first}", f"{today + timedelta(days=365)}")
             rows = [(datetime.strptime(d, "%Y-%m-%d").date(), datetime.strptime(t, "%H:%M").time(), p, int(a))
                     for d, t, p, a in df.itertuples(index=False)]
             cursor.fast_executemany = True
@@ -337,12 +321,10 @@ class SchedulingAdvisor(AdvisorAgent):
 
     def __init__(self, llm=None, db=None, memory=None):
         self.db = db or SqlServerCalendar()
-        # no key: the Advisor is still built (find_slots works), and a call to the model stops with a clear message
-        self._needs_key = llm is None
-        llm = llm or chat_model(max_tokens=400, api_key=os.getenv("OPENAI_API_KEY") or "missing")
+        llm = llm or chat_model(max_tokens=400)
         self._now, self._booked, self._allow_agreement = None, None, True   # set by propose_slots, read by the tools
-        super().__init__(tools=self._build_tools(), system_prompt=PROMPT, use_memory=False, llm=llm,
-                         tool_choice="required", memory=memory)
+        super().__init__(tools=self._build_tools(), system_prompt=PROMPT, llm=llm, tool_choice="required",
+                         memory=memory)
         self.executor.max_iterations = 5
 
     def ask(self, question, session_id="default"):
@@ -358,8 +340,6 @@ class SchedulingAdvisor(AdvisorAgent):
         other cases. None = go on to propose_slots"""
         if any(turn["speaker"] == "recruiter" for turn in conversation):
             return None
-        if self._needs_key:
-            check_api_key()
         sms = " ".join(turn["text"] for turn in conversation)
         answer = self.llm.invoke(EXPERIENCE_QUESTION.format(text=sms)).content.strip().lower()
         if answer.startswith("yes"):
@@ -396,12 +376,10 @@ class SchedulingAdvisor(AdvisorAgent):
 
     def propose_slots(self, conversation, booked=None):
         """The whole conversation -> the 3 nearest free slots, or the agreed one. booked: this candidate's slot"""
-        if self._needs_key:
-            check_api_key()
         now = conversation_time(conversation)
         # a bare number that is not a clock hour ("42") cannot choose a time, even if the model says agreed
         number = conversation[-1]["text"].strip().lstrip("0")
-        outside_clock_range = number.isascii() and number.isdecimal() and (len(number) > 2 or int(number) > 23)
+        outside_clock_range = number.isdecimal() and (len(number) > 2 or int(number) > 23)   # also "٤٢" and "４２"
         self._now, self._booked, self._allow_agreement = now, booked, not outside_clock_range
         result = self.runnable.invoke({"input": format_history(conversation), "now": f"{now:%A %Y-%m-%d %H:%M}",
                                        "dates": list_dates(now)})["output"]

@@ -26,7 +26,8 @@ database of db_Tech.sql):
    - `from langchain.agents import create_openai_tools_agent, AgentExecutor` -> ImportError.
      Now: `from langchain_classic.agents import create_openai_tools_agent, AgentExecutor`.
    - `from langchain.memory import ChatMessageHistory` -> ModuleNotFoundError.
-     Now: `from langchain_community.chat_message_histories import ChatMessageHistory` (main_agent.py already had it).
+     Now: `from langchain_core.chat_history import InMemoryChatMessageHistory` (langchain-community's
+     `ChatMessageHistory` is this class), and `InMemoryChatMessageHistory()` in `_get_history`.
    Until then, `prepare_skeleton_imports()` in `app/advisors_common.py` gives the old names the new objects at
    run time; it can be deleted once the imports are updated.
 
@@ -44,8 +45,11 @@ database of db_Tech.sql):
 4. **The action comes from the first tool call only** (`intermediate_steps[0][0].tool`). In the live run the first
    SMS ("4 years of Python, Django APIs at work") made the model consult all three Advisors; the reply offered
    three free slots, but the action was `continue`, because the first tool call was not the Scheduling Advisor. In
-   sms_conversations.json a turn that offers times is `schedule`. Suggested: look at every step, e.g. a confirmed
-   Scheduling result -> end, any Scheduling result -> schedule, else the Exit verdict.
+   sms_conversations.json a turn that offers times is `schedule`. The booking depends on it too: with a fake model
+   that consulted the Exit Advisor (end) and then the Scheduling Advisor (a confirmed slot) in one turn, `book_slot`
+   was not called, while `app/main.py` kept the slot as this candidate's and the UI showed it as booked.
+   Suggested: look at every step, e.g. a confirmed Scheduling result -> end, any Scheduling result -> schedule,
+   else the Exit verdict.
 
 5. **`result.confirmed` / `result.should_end` when the Advisor gave no result.** An Advisor stashes `None` when it
    fails (a timeout, a parse error) so the turn can go on; `handle_turn` then raises AttributeError. Suggested:
@@ -54,6 +58,8 @@ database of db_Tech.sql):
 6. **`book_slot` returns False when the slot was taken meanwhile, and the return value is ignored.** The reply has
    already confirmed the time and the action is `end`. Suggested: if it returns False, consult the Scheduling
    Advisor again (the slot is no longer free, so it offers the nearest ones) or say that the time was just taken.
+   It is also False when the candidate thanks after the booking: the Scheduling Advisor confirms the slot again
+   (it is still theirs: `ConversationStore.booked` in `app/main.py`), so compare with that slot first.
 
 7. **Prompt order.** `BaseAgent` puts `agent_scratchpad` before the user message. The Advisors use the user message
    first (`AdvisorAgent` in `app/advisors_common.py`): with the scratchpad first, an earlier version of this
@@ -67,7 +73,10 @@ database of db_Tech.sql):
    time (two Streamlit users) would mix sessions. `app/main.py` runs one turn at a time with a lock.
 
 9. **The system prompt.** The strings are joined without spaces or newlines ("...at the company.People that...",
-   "...help you:1. Info Advisor..."), and "Exist Advisor" should be "Exit Advisor".
+   "...help you:1. Info Advisor..."), and "Exist Advisor" should be "Exit Advisor". It also has no rule on the
+   language: a candidate who writes in Hebrew gets the answer in Hebrew. Until the prompt has one, `app/main.py`
+   adds `ENGLISH_ONLY` after the candidate's SMS in the user message (`reply_in_english`). At the end of this system
+   prompt the model did not follow it (3 of 3 answers to a Hebrew SMS in Hebrew).
 
 ## The calendar (`app/tools/calendar_tools.py`)
 

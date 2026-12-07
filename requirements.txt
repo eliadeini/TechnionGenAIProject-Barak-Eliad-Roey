@@ -4,7 +4,6 @@
 # LLM / agent framework
 langchain==1.2.0
 langchain-classic==1.0.0        # AgentExecutor / create_openai_tools_agent live here since LangChain 1.0
-langchain-community==0.4.1      # ChatMessageHistory
 langchain-core==1.2.5
 langchain-openai==1.1.6
 langchain-text-splitters==1.1.0

@@ -1,7 +1,12 @@
-"""Tests of the three Advisors, the calendar search and the RAG. No API key, no internet, no SQL Server.
+"""Tests of the three Advisors, the calendar search, the RAG, the Exit model's training files and eval, main.py and
+the Streamlit UI. No API key, no internet, no SQL Server.
 Run:  python -m pytest -q"""
 import json
+import sys
+import threading
+import time
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
@@ -10,15 +15,19 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from streamlit.runtime.scriptrunner import get_script_run_ctx
+from streamlit.runtime.scriptrunner_utils.script_requests import RerunData
+from streamlit.testing.v1 import AppTest
 
-from app import schemas
+from app import main, schemas
 from app.advisors_common import BaseAgent
 from app.embedding import embedding
 from app.exit_advisor import exit_advisor as exit_module
-from app.exit_advisor.exit_advisor import INSTRUCTIONS, ExitAdvisor, predict
+from app.exit_advisor.exit_advisor import INSTRUCTIONS, ExitAdvisor, normalize, predict
 from app.fine_tuning import fine_tune
 from app.info_advisor.info_advisor import InfoAdvisor, InfoAdvisorResult, retrieve
-from app.main import ConversationStore
+from app.main import ENGLISH_ONLY, ConversationStore, reply_in_english
+from app.main_agent.main_agent import MainAgent
 from app.scheduling_advisor.scheduling_advisor import (ScheduleDB, SchedulingAdvisor, SchedulingAdvisorResult, list_dates,
                                                        slots_text)
 
@@ -60,8 +69,7 @@ def db(tmp_path):
 
 @pytest.fixture
 def calendar():
-    db = ScheduleDB()
-    db.create(all_free=True)
+    db = ScheduleDB(frame=ScheduleDB.slots("2024-01-01", "2024-12-31").assign(available=1))   # every slot is free
     yield db
     db.engine.dispose()
 
@@ -113,12 +121,10 @@ def test_nothing_is_found_after_the_end_of_the_calendar(db):
     assert search(db, ["next Friday"], ["morning"]) == []   # not a date and not an hour
 
 
-def test_slot_cannot_be_booked_twice_until_it_is_released(db):
+def test_slot_cannot_be_booked_twice(db):
     slot = search(db, ["2024-04-04"], ["09:00"])[0]
     assert db.book(slot) is True
     assert db.book(slot) is False
-    db.release(slot)   # the candidate moved the interview
-    assert db.book(slot) is True
 
 
 # ---------- Scheduling Advisor ----------
@@ -149,7 +155,7 @@ def test_agreed_time_is_validated_by_sql(db, question):
 @pytest.mark.parametrize("args, status", [
     ({"agreed": False, "days": ["2024-04-12"]}, "offer"),
     ({"agreed": False, "days": ["2024-04-08"]}, "not available"),                     # there are no Mondays
-    ({"agreed": True, "days": ["2024-04-08"], "hours": ["15:00"]}, "not available"),  # an agreed time that is taken
+    ({"agreed": True, "days": ["2024-04-04"], "hours": ["11:00"]}, "not available"),  # an agreed time that is taken
     ({"agreed": False}, "offer"),                                                     # no wish: from tomorrow
 ])
 def test_status_of_the_wish(db, args, status):
@@ -204,6 +210,13 @@ def test_time_that_was_turned_down_can_be_chosen_later(db):
     assert advice.status == "agreed"
 
 
+def test_agreed_with_a_range_of_days_keeps_the_refused_days(db):
+    # a mistake of the model: agreed=True with a range of days, which is not one time
+    wrong = call("sched", reason="", agreed=True, days=["2024-04-04", "2024-04-06"], refused=["2024-04-04"])
+    advice, _ = advise(db, wrong)
+    assert advice.status == "offer" and not any(s.startswith("2024-04-04") for s in advice.proposed_slots)
+
+
 def test_dont_sched(db):
     advice, _ = advise(db, call("dont_sched", reason="open question"))
     assert advice == SchedulingAdvisorResult(decision="Don't Sched", status="open question")
@@ -217,7 +230,7 @@ def test_the_model_gets_the_time_of_the_conversation(db):
 
 
 def test_no_free_slots(db):
-    assert SchedulingAdvisor(None, db).find_slots(datetime(2024, 12, 31, 18, 0)).status == "no free slots"
+    assert SchedulingAdvisor(fake_llm(), db).find_slots(datetime(2024, 12, 31, 18, 0)).status == "no free slots"
 
 
 def test_agreed_slot_is_confirmed_with_its_date_and_time(db):
@@ -230,12 +243,14 @@ def test_agreed_slot_is_confirmed_with_its_date_and_time(db):
 
 
 def test_bare_number_outside_clock_range_is_never_confirmed(calendar):
-    choice = call("sched", reason="Chose noon", agreed=True, days=["2024-04-04"], hours=["12:00"])
-    scheduling = SchedulingAdvisor(fake_llm(choice, choice), calendar)
+    # 11:00 on April 4 is taken in the 2024 calendar (db) and free in `calendar`
+    choice = call("sched", reason="Chose 11 AM", agreed=True, days=["2024-04-04"], hours=["11:00"])
+    scheduling = SchedulingAdvisor(fake_llm(*[choice] * 5), calendar)
     history = [{"speaker": "candidate", "text": "Seven years of Python.", "timestamp_utc": "2024-04-03T15:00:00Z"},
                {"speaker": "recruiter", "text": "Could you meet on Thursday, April 4 at 11 AM or 12 PM?",
                 "timestamp_utc": "2024-04-03T15:05:00Z"}]
-    for text, confirmed in (("42", False), ("12", True)):
+    # 42 and 11 also in Arabic-Indic and full-width digits
+    for text, confirmed in (("42", False), ("11", True), ("٤٢", False), ("４２", False), ("١١", True)):
         turn = {"speaker": "candidate", "text": text, "timestamp_utc": "2024-04-03T15:12:00Z"}
         assert scheduling.propose_slots(history + [turn]).confirmed == confirmed
 
@@ -292,17 +307,18 @@ def test_search_before_the_offline_embedding_says_what_to_run(tmp_path):
         retrieve("Do I need SQL?", store=embedding.open_store(tmp_path, FakeEmbeddings()))
 
 
-def test_answer_calls_the_search_tool_and_keeps_the_sources():
+def test_answer_calls_the_search_tool():
+    queries = []
     llm = fake_llm(call("search_position_and_company", query="SQL"),
                    AIMessage(content='{"decision": "info_needed", "found": true, "answer": "SQL is required", '
                                      '"next_message": "Yes, SQL is required. Have you used it?"}'))
-    advisor = InfoAdvisor(llm=llm, retriever=lambda q, k: [("We use SQL databases", 0.02)])
+    advisor = InfoAdvisor(llm=llm, retriever=lambda q, k: queries.append(q) or [("We use SQL databases", 0.02)])
     result = advisor.answer([{"speaker": "recruiter", "text": "How many years of Python?"},
                              {"speaker": "candidate", "text": "Four. Do I need SQL?"}])
     assert isinstance(result, InfoAdvisorResult)
     assert result.decision == "info_needed" and result.found
     assert result.reply_text.startswith("Yes, SQL")
-    assert "We use SQL databases" in result.sources[0]
+    assert queries == ["SQL"]
 
 
 def test_info_advisor_parses_a_string_false_as_false():
@@ -310,8 +326,14 @@ def test_info_advisor_parses_a_string_false_as_false():
                    AIMessage(content='{"decision": "info_needed", "found": "false", "answer": "", '
                                      '"next_message": "The recruiter can answer that. Anything else?"}'))
     advisor = InfoAdvisor(llm=llm, retriever=lambda query, k: [("We develop software in Python.", 0.1)])
-    result = advisor.answer("Candidate: Is there an on-call rotation?")
+    result = advisor.answer([{"speaker": "candidate", "text": "Is there an on-call rotation?"}])
     assert result.decision == "info_needed" and result.found is False
+
+
+def test_info_advisor_answers_when_the_model_returns_null():
+    llm = fake_llm(AIMessage(content='{"decision": null, "found": null, "answer": null, "next_message": null}'))
+    result = InfoAdvisor(llm=llm, retriever=lambda q, k: []).answer([{"speaker": "candidate", "text": "Hi"}])
+    assert (result.decision, result.found, result.answer, result.reply_text) == ("info_not_needed", False, "", "")
 
 
 # ---------- the Advisors inside the skeleton ----------
@@ -359,11 +381,13 @@ def test_without_a_store_the_question_is_the_conversation():
 
 def test_warm_up_loads_the_exit_model_once(monkeypatch):
     loads = []
-    monkeypatch.setattr(exit_module, "load_pipeline", lambda adapter_dir: loads.append(adapter_dir) or "pipe")
+    monkeypatch.setattr(exit_module, "load_pipeline", lambda: loads.append(1) or "pipe")
     monkeypatch.setattr(exit_module, "predict", lambda pipe, text: "Stay")
     advisor = ExitAdvisor()
-    advisor.load_model()
-    assert advisor.predict_text("Candidate: hi") == "Stay" and len(loads) == 1
+    monkeypatch.setattr(main, "_agent", SimpleNamespace(exit_advisor=advisor))   # build() returns it as is
+    main.warm_up()
+    assert len(loads) == 1
+    assert advisor.predict_text("Candidate: hi") == "Stay" and len(loads) == 1   # the answer does not load it again
 
 
 def test_the_training_file_has_the_advisors_system_prompt_and_no_test_rows():
@@ -387,3 +411,141 @@ def test_predict_reads_the_last_message_of_the_pipeline_output():
     messages, kwargs = calls[0]
     assert messages == [{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": "Candidate: I found a job"}]
     assert kwargs == {"max_new_tokens": 5, "do_sample": False}
+
+
+def test_the_eval_prints_accuracy_and_the_confusion_matrix_of_both_models(tmp_path, monkeypatch, capsys):
+    labels = {item["conversation_text"]: item["correct_label"] for item in fine_tune.load_test_data()}
+    # no model is loaded: the base model answers Stay to every row, the fine-tuned model is always right
+    monkeypatch.setattr(fine_tune, "load_pipeline", lambda adapter_dir: adapter_dir)
+    monkeypatch.setattr(fine_tune, "predict", lambda pipe, text: "Stay" if pipe is None else labels[text])
+    monkeypatch.setattr(fine_tune, "OUTPUT_DIR", tmp_path)
+    fine_tune.evaluate()
+    out = capsys.readouterr().out
+    assert "      End  Stay\nEnd     0     7\nStay    0    13" in out   # the base model: the 7 End rows predicted Stay
+    assert out.endswith("base model 65% -> fine-tuned model 100%\n")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["confusion_matrix_base_model.png",
+                                                          "confusion_matrix_fine-tuned_model.png"]
+
+
+# ---------- the app: main.py and the Streamlit UI ----------
+
+def test_reply_in_english_adds_the_rule_once_after_the_sms_in_the_user_message(db, monkeypatch):
+    # the prompt of the real MainAgent. main_agent.py imports base_agent.py as the module base_agent, whose
+    # ChatOpenAI needs a key
+    monkeypatch.setattr(sys.modules["base_agent"], "ChatOpenAI", lambda **kwargs: fake_llm())
+    agent = MainAgent(ExitAdvisor(predict=lambda text: "Stay"), SchedulingAdvisor(fake_llm(), db),
+                      InfoAdvisor(llm=fake_llm(), retriever=lambda q, k: []))
+    reply_in_english(reply_in_english(agent))
+    messages = agent.prompt.format_messages(input="שלום, ראיתי את המשרה", history=[], agent_scratchpad=[])
+    assert [m.type for m in messages] == ["system", "human"] and ENGLISH_ONLY not in messages[0].content
+    assert messages[1].content == f"שלום, ראיתי את המשרה\n\n({ENGLISH_ONLY})"
+
+
+def test_the_ui_puts_the_repo_root_on_sys_path_once(monkeypatch):
+    # Streamlit runs the file again on every click: the repo root goes on sys.path in the first run only
+    monkeypatch.setattr(sys, "path", sys.path[:])
+    monkeypatch.setattr(main, "_agent", SimpleNamespace(exit_advisor=SimpleNamespace(load_model=lambda: None)))
+    root = Path(__file__).resolve().parents[1]
+    page = AppTest.from_file(str(root / "streamlit_app" / "streamlit_main.py"), default_timeout=30)
+    page.run()
+    first = sys.path.count(str(root))
+    page.run()
+    assert not page.exception and sys.path.count(str(root)) == first
+
+
+def test_normalize_finds_a_label_only_as_a_whole_word():
+    # "end" inside depends / recommend / intends is not the label End
+    assert normalize("It depends on the") == "It depends on the"   # neither label: its own row in the eval
+    assert normalize("I recommend: Stay") == "Stay"
+    assert normalize("Stay. The candidate intends") == "Stay"
+    assert normalize(" end.") == "End" and normalize("Stay") == "Stay"
+
+
+def test_a_failed_turn_leaves_no_trace_in_the_main_agents_history(calendar, monkeypatch):
+    # the Main Agent's model answers, then booking the agreed slot fails (SQL Server is off): the turn fails, and the
+    # candidate sends the same SMS again
+    main_llm = fake_llm(call("schedule_appointment", question="Thursday at 10"), AIMessage(content="Booked: Thursday 10"),
+                        call("schedule_appointment", question="Thursday at 10"), AIMessage(content="Booked: Thursday 10"))
+    monkeypatch.setattr(sys.modules["base_agent"], "ChatOpenAI", lambda **kwargs: main_llm)
+    store = ConversationStore()
+    monkeypatch.setattr(main, "store", store)
+    agreed = call("sched", reason="", agreed=True, days=["2024-04-04"], hours=["10:00"])
+    agent = MainAgent(ExitAdvisor(predict=lambda text: "Stay", memory=store),
+                      SchedulingAdvisor(fake_llm(agreed, agreed), calendar, memory=store),
+                      InfoAdvisor(llm=fake_llm(), retriever=lambda q, k: [], memory=store))
+    monkeypatch.setattr(main, "_agent", agent)
+    store.add("s", "recruiter", "Could you come on Thursday, April 4 at 10 AM?", datetime(2024, 4, 3, 15, 0))
+    main_agent_module = sys.modules[MainAgent.__module__]
+
+    def sql_server_is_off(date, time):
+        raise ConnectionError("SQL Server is off")
+
+    monkeypatch.setattr(main_agent_module, "book_slot", sql_server_is_off)
+    with pytest.raises(ConnectionError):
+        main.handle_message("s", "Thursday at 10 works", datetime(2024, 4, 3, 15, 12))
+    monkeypatch.setattr(main_agent_module, "book_slot", lambda date, time: True)
+    main.handle_message("s", "Thursday at 10 works", datetime(2024, 4, 3, 15, 13))
+
+    assert [t["text"] for t in store.turns("s")] == ["Could you come on Thursday, April 4 at 10 AM?",
+                                                     "Thursday at 10 works", "Booked: Thursday 10"]
+    # the Main Agent's own chat history: the SMS once, not once per try
+    assert [m.content for m in agent._get_history("s").messages] == ["Thursday at 10 works", "Booked: Thursday 10"]
+
+
+def click_during_the_turn():
+    """What Streamlit does when the user clicks a widget while the script runs: it asks the running script for a
+    rerun, and the script stops at its next st.session_state access or st command."""
+    ctx = get_script_run_ctx()
+    ctx.script_requests.request_rerun(RerunData(query_string=ctx.query_string))
+
+
+def open_page(monkeypatch, handle_message):
+    monkeypatch.setattr(main, "_agent", SimpleNamespace(exit_advisor=SimpleNamespace(load_model=lambda: None)))
+    monkeypatch.setattr(main, "handle_message", handle_message)
+    root = Path(__file__).resolve().parents[1]
+    return AppTest.from_file(str(root / "streamlit_app" / "streamlit_main.py"), default_timeout=30).run()
+
+
+def test_the_reply_stays_when_the_user_clicks_during_the_turn(monkeypatch):
+    def handle_message(session_id, text, when):
+        click_during_the_turn()
+        return schemas.AgentDecision(action="continue", reply_text="How many years of Python?")
+
+    page = open_page(monkeypatch, handle_message)
+    page.chat_input[0].set_value("Hi").run()
+    assert not page.exception
+    assert [(m["role"], m["content"]) for m in page.session_state["messages"]] == [
+        ("user", "Hi"), ("assistant", "How many years of Python?")]
+
+
+def test_a_failed_message_is_dropped_also_when_the_user_clicks_during_the_turn(monkeypatch):
+    def handle_message(session_id, text, when):
+        click_during_the_turn()
+        raise TimeoutError("OpenAI did not answer")
+
+    page = open_page(monkeypatch, handle_message)
+    page.chat_input[0].set_value("Hi").run()
+    assert not page.exception
+    assert page.session_state["messages"] == []   # the agents dropped it too, so the page does not show it as sent
+
+
+def test_build_builds_the_agents_once_also_from_two_threads(monkeypatch):
+    # warm_up (the UI's loading) and the first handle_message can meet in build()
+    built = []
+
+    def slow_main_agent(*advisors):
+        built.append(advisors)
+        time.sleep(0.3)
+        return SimpleNamespace(prompt=SimpleNamespace(messages=[]))   # reply_in_english finds no user message
+
+    monkeypatch.setattr(main, "_agent", None)
+    monkeypatch.setattr(main, "MainAgent", slow_main_agent)
+    for name in ("ExitAdvisor", "SchedulingAdvisor", "InfoAdvisor"):
+        monkeypatch.setattr(main, name, lambda memory=None: object())
+    agents = []
+    threads = [threading.Thread(target=lambda: agents.append(main.build())) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert len(built) == 1 and agents[0] is agents[1]
