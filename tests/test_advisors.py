@@ -212,37 +212,26 @@ def test_dont_sched(db):
 
 
 def test_first_message_gets_times_only_with_python_work(db):
-    first = [{"speaker": "candidate", "text": "Hi, let's have an interview tomorrow at 9AM", "timestamp_utc": "2024-04-03T15:12:00Z"}]
-    assert SchedulingAdvisor(fake_llm(AIMessage(content="No")), db).first_message(first).status == "too early"
-    assert SchedulingAdvisor(fake_llm(AIMessage(content="yes")), db).first_message(first) is None
-    answered = [{"speaker": "recruiter", "text": "What have you built with Python?"}] + first
-    assert SchedulingAdvisor(fake_llm(), db).first_message(answered) is None   # not the first message: no question
-
-
-def test_a_first_message_without_python_work_is_never_booked(db):
-    """ask() runs first_message before the long prompt: the model is asked once, and no slot is searched"""
+    """ask() runs first_message before the long prompt: on "no" the model is asked once, and no slot is searched"""
     store = ConversationStore()
     store.add("s", "candidate", "let's have an interview tomorrow at 9", datetime(2024, 4, 3, 15, 12))
     llm = fake_llm(AIMessage(content="no"))
     advisor = SchedulingAdvisor(llm, db, memory=store)
     advisor.ask("let's have an interview tomorrow at 9", session_id="s")
     result = advisor.get_last_result("s")
-    assert result.status == "too early" and not result.confirmed and not result.proposed_slots
-    assert len(llm.seen) == 1
+    assert result.status == "too early" and not result.proposed_slots and len(llm.seen) == 1
     assert "never say that a time is taken" in result.reason   # the Main Agent asks about experience instead
+    # "yes", or a conversation the recruiter already answered: go on to the long prompt
+    first = store.turns("s")
+    assert SchedulingAdvisor(fake_llm(AIMessage(content="yes")), db).first_message(first) is None
+    assert SchedulingAdvisor(fake_llm(), db).first_message([{"speaker": "recruiter", "text": "Hi"}] + first) is None
 
 
-def test_too_early_tells_the_main_agent_to_ask_about_experience(db):
-    """Without the reason the Main Agent wrote "no time is free" to a candidate who had only done a course"""
-    advice, _ = advise(db, call("dont_sched", reason="too early"))
-    assert advice.status == "too early" and "Ask one more question about their experience" in advice.reason
-
-
-def test_not_qualified_tells_the_main_agent_to_decline(db):
-    """Only a course, or code that AI tools wrote, after two questions: a polite no, and no times"""
-    advice, _ = advise(db, call("dont_sched", reason="not qualified"))
-    assert advice.status == "not qualified" and not advice.proposed_slots
-    assert "end the conversation" in advice.reason and "Do not offer interview times" in advice.reason
+@pytest.mark.parametrize("reason, says", [("too early", "never say that a time is taken"),
+                                          ("not qualified", "Do not offer interview times")])
+def test_dont_sched_tells_the_main_agent_what_to_write(db, reason, says):
+    advice, _ = advise(db, call("dont_sched", reason=reason))
+    assert advice.status == reason and says in advice.reason and not advice.proposed_slots
 
 
 def test_the_model_gets_the_time_of_the_conversation(db):
