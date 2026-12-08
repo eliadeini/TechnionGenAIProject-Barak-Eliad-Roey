@@ -150,6 +150,14 @@ def test_exit_advisor_ends_when_nothing_was_offered(monkeypatch, calendar):
     assert play(agent, [SCHEDULING_TOOL, EXIT_TOOL]).action == Action.END
 
 
+def test_not_qualified_ends_without_booking(monkeypatch, calendar):
+    exit_stay = SimpleNamespace(should_end=False, reply_text="Stay")
+    no = SchedulingAdvisorResult(decision="Don't Sched", status="not qualified")
+    agent = make_agent(monkeypatch, scheduling=no, exit_verdict=exit_stay)
+    decision = play(agent, [SCHEDULING_TOOL, EXIT_TOOL])
+    assert decision.action == Action.END and calendar.booked == []
+
+
 def test_langchain_stop_message_never_reaches_the_candidate(monkeypatch, calendar):
     agent = make_agent(monkeypatch, scheduling=offer("2024-04-04 10:00"))
     agent.llm = FakeModel("Could you meet on Thursday at 10 AM?")
