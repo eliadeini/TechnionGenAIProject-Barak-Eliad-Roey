@@ -329,16 +329,12 @@ def slots_text(slots):
     return ", or ".join(parts)
 
 
-# The reason of every "too early" answer, for the Main Agent. Without it the Main Agent read "Don't Sched" as "the time
-# is taken" and wrote "there are no free times" to a candidate who had only done a course (8.12.2026, 3 of 3 runs).
-# Like the recruiter of conversation 10 in sms_conversations.json, it asks one more question about experience.
+# Without it, the Main Agent read "Don't Sched" as "the time is taken" and told the candidate that no time is free
 TOO_EARLY = ("Not the time to offer interview times yet: the candidate has not described work with Python. Ask one "
              "more question about their experience: what they built with Python and for how long, or a skill the job "
              "asks for. The calendar was not checked, so never say that a time is taken or that no time is free.")
 
-# After two answers about experience, a candidate who never wrote Python code themselves (only a course, or apps that AI
-# tools wrote for them) gets no interview: the job asks for 3+ years as a Python developer. A candidate who wrote some,
-# even for a few months, still gets times, as in conversation 10 of sms_conversations.json. The Main Agent ends here.
+# No Python code of their own after two questions about experience: the Main Agent declines and ends the conversation
 NOT_QUALIFIED = ("The candidate does not have the Python experience the position requires: the job asks for 3+ years "
                  "of experience as a Python developer, writing the code themselves. Thank them politely, say that the "
                  "role needs hands-on Python development, and end the conversation. Do not offer interview times.")
@@ -370,11 +366,8 @@ class SchedulingAdvisor(AdvisorAgent):
                             or self.propose_slots(conversation, booked))
 
     def first_message(self, conversation):
-        """The first message gets times only if it describes work with Python, as in every train conversation of
-        sms_conversations.json, where the recruiter asks about it first. In the app the candidate writes first, and
-        rule 2 of PROMPT ("asks for an interview time: sched") comes before the experience rule, so without this
-        check "let's have an interview tomorrow at 9" is booked at once. A separate yes/no question: the same rule in
-        the long prompt changed the answers of other cases. None = go on to propose_slots"""
+        """A first SMS gets times only if it describes work with Python; otherwise rule 2 of PROMPT books "interview
+        tomorrow at 9" at once. A separate call, because the rule changed other answers in PROMPT. None = go on"""
         if any(turn["speaker"] == "recruiter" for turn in conversation):
             return None
         sms = " ".join(turn["text"] for turn in conversation)

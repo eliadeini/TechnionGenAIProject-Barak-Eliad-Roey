@@ -53,9 +53,7 @@ Return only a JSON object with the keys decision, found, answer and next_message
 """
 
 
-# The PDF is 9 chunks. With 3, "which frameworks and cloud platforms do you use?" missed the chunk with Django, Flask
-# or Pyramid, and "what is the tech stack?" ranked it 7th; 5 answered all of them in 3 runs (measured 8.12.2026)
-TOP_K = 5
+TOP_K = 5   # chunks per search: with 3, the chunk that lists the frameworks and cloud platforms was often missed
 
 
 def retrieve(question, k=3, store=None):
