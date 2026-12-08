@@ -232,7 +232,7 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
 - [x] The three Advisors, the Main Agent, the Streamlit UI
 - [x] The evaluation notebook (Accuracy, Confusion Matrix) on this version of the Main Agent
 - [x] The Main Agent: reasoning_effort, LangChain 1.x imports, the action from every Advisor consulted, booking and rescheduling
-- [ ] Re-run tests/test_evals.ipynb on the fixed Main Agent
+- [x] Re-run tests/test_evals.ipynb on the fixed Main Agent
 
 
 ---
