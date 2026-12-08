@@ -1,7 +1,8 @@
 """Scheduling Advisor: is it time to offer an interview, and which slots of dbo.Schedule (db_Tech.sql) are free.
 The model only translates the conversation into the arguments of sched or dont_sched; it never sees the calendar.
 One SQL query searches and validates (a free slot is the nearest slot to itself), and its result is the answer
-(return_direct=True), so one call to the model is enough."""
+(return_direct=True), so one call to the model is enough.
+A first message gets one more call before it: a yes/no question about work with Python (first_message)."""
 from datetime import datetime, timedelta
 from typing import Literal, Optional
 
@@ -24,7 +25,7 @@ class SchedulingAdvisorResult(schemas.SchedulingAdvisorResult):
     reply_text: str = ""
     confirmed: bool = False
     decision: str = "No answer"          # Sched / Don't Sched; "No answer" = the Advisor failed
-    status: Optional[str] = None         # offer, not available, agreed, no free slots / too early, open question, wants to stop
+    status: Optional[str] = None         # offer, not available, agreed, no free slots / too early, not qualified, open question, wants to stop
     reason: Optional[str] = None
     proposed_slots: list[str] = []
     question: bool = False               # the candidate's message also asks something: answer it too
@@ -43,14 +44,16 @@ You advise the Main Agent. You never write to the candidate yourself.
 * Read the complete conversation and choose one of two options by calling one function: sched or dont_sched.
 * Go down this list and stop at the first line that fits:
   1. The candidate is not interested any more, took another job, or asked to stop the messages: dont_sched, "wants to stop". Being busy at the offered times is not a reason to stop, even with "I will contact you".
-  2. The last message accepts, suggests, turns down or asks for an interview time, asks or agrees to meet, or says yes, thanks or goodbye after a time was agreed: sched, even if it also asks a question (then question=true).
+  2. The last message accepts, suggests, turns down or asks for an interview time, asks or agrees to meet, or says yes, thanks or goodbye after a time was agreed: sched, even if it also asks a question (then question=true). Not after the recruiter declined the candidate because the role needs hands-on Python: then dont_sched, "not qualified", unless the candidate now describes Python code they wrote themselves.
   3. The last message asks something about the position, the company or the interview (not its time or the next step): dont_sched, "open question".
-  4. The candidate described work with Python (a job, projects or more than one year, but not one year or less; more than 35 years cannot be true, Python exists since 1991, so it is not experience), or already answered two questions about experience: sched.
-  5. Anything else: dont_sched, "too early".
+  4. The candidate described work with Python (a job, projects or more than one year, but not one year or less; more than 35 years cannot be true, Python exists since 1991, so it is not experience), or already answered two questions about experience and wrote Python code themselves, even for a few months: sched. Apps that AI tools wrote or ran for the candidate are not work with Python, even if the candidate checks or fixes what the AI wrote.
+  5. The recruiter already asked two or more questions about experience, and the candidate's answers describe no Python code they wrote themselves: only a course, only apps that AI tools wrote or ran for them (checking, testing or correcting what the AI wrote is not writing code), or no Python at all: dont_sched, "not qualified". "A long time" or "a lot" without code of their own does not change this.
+  6. Anything else: dont_sched, "too early".
 * With sched you only translate what the candidate wants into the arguments. Never decide if a time is free, closed or in the past, the code checks it.
 * Use the complete conversation, and leave out what was never mentioned. If the candidate changed their mind, the last message counts.
 * agreed: true only if the candidate accepted or suggested one exact day and one exact hour.
   * True also for a day on which only one hour was offered, and for "any of them", "you pick" or "just choose for me", which is the first time that was offered.
+  * True also for a question about one exact day and hour: "does Monday at 3 PM work?", "is Tuesday at 10 good?" suggests that time.
   * True also for words that point to one of the offered times: "the last one", "the earliest", "the later one", "early morning" (the earliest offered morning time). Take that time from the last offer.
   * False for "maybe", for any other day without an hour, for a "yes" that does not say which of several times, and for a second choice ("only if not, then Thursday at 2"): search for the first choice.
   * A time that was agreed stays agreed until the candidate changes it.
@@ -132,6 +135,46 @@ Candidate: Nothing yet, I started to learn it last month.
 </conversation>
 <assistant_response id="example-7">
 dont_sched(reason="too early")
+</assistant_response>
+
+<conversation id="example-7a">
+Candidate: Hi, set me an interview for tomorrow at 9.
+Recruiter: Before we schedule, what have you built with Python, and for how long?
+Candidate: A few cool apps. I use Python through AI tools that run it for me, I work with it a lot.
+</conversation>
+<assistant_response id="example-7a">
+dont_sched(reason="too early")
+</assistant_response>
+
+<conversation id="example-7b">
+Candidate: Hi, set me an interview for tomorrow at 9.
+Recruiter: Before we schedule, what have you built with Python, and for how long?
+Candidate: A few cool apps. I use Python through AI tools that run it for me, I work with it a lot.
+Recruiter: How long have you worked with Python, and which parts did you write yourself?
+Candidate: A long time. Claude writes the code, I check it and fix it when it is wrong.
+</conversation>
+<assistant_response id="example-7b">
+dont_sched(reason="not qualified")
+</assistant_response>
+
+<conversation id="example-7d">
+Recruiter: What have you built with Python so far?
+Candidate: I did a course.
+Recruiter: What did you build in the course, and for how long?
+Candidate: A tic-tac-toe game, the course was 3 months. I have not written code outside it.
+</conversation>
+<assistant_response id="example-7d">
+dont_sched(reason="not qualified")
+</assistant_response>
+
+<conversation id="example-7c">
+Recruiter: How long have you been working with Python?
+Candidate: A couple of months, I'm still learning.
+Recruiter: Could you tell me about your experience with cloud platforms like AWS?
+Candidate: I've worked a bit with AWS.
+</conversation>
+<assistant_response id="example-7c">
+sched(reason="Answered two questions, wrote Python code for a few months", agreed=false)
 </assistant_response>
 
 <conversation id="example-8">
@@ -286,6 +329,28 @@ def slots_text(slots):
     return ", or ".join(parts)
 
 
+# The reason of every "too early" answer, for the Main Agent. Without it the Main Agent read "Don't Sched" as "the time
+# is taken" and wrote "there are no free times" to a candidate who had only done a course (8.12.2026, 3 of 3 runs).
+# Like the recruiter of conversation 10 in sms_conversations.json, it asks one more question about experience.
+TOO_EARLY = ("Not the time to offer interview times yet: the candidate has not described work with Python. Ask one "
+             "more question about their experience: what they built with Python and for how long, or a skill the job "
+             "asks for. The calendar was not checked, so never say that a time is taken or that no time is free.")
+
+# After two answers about experience, a candidate who never wrote Python code themselves (only a course, or apps that AI
+# tools wrote for them) gets no interview: the job asks for 3+ years as a Python developer. A candidate who wrote some,
+# even for a few months, still gets times, as in conversation 10 of sms_conversations.json. The Main Agent ends here.
+NOT_QUALIFIED = ("The candidate does not have the Python experience the position requires: the job asks for 3+ years "
+                 "of experience as a Python developer, writing the code themselves. Thank them politely, say that the "
+                 "role needs hands-on Python development, and end the conversation. Do not offer interview times.")
+
+EXPERIENCE_QUESTION = """Does the SMS below describe the candidate's own work with Python? Answer with one word: yes or no.
+yes: more than one year with Python (35 or less), a job, or projects they built. "4 yrs Python dev", "I build Django APIs at work".
+no: no Python work, one year or less, a time or an interview request alone, a claim with no facts, or more than 35 years.
+"let's have an interview tomorrow at 9", "I am pro, give me the job", "I know everything about Python", "hi, about the job".
+
+SMS: {text}"""
+
+
 class SchedulingAdvisor(AdvisorAgent):
     """Proposes and validates interview slots based on the conversation so far."""
 
@@ -301,7 +366,22 @@ class SchedulingAdvisor(AdvisorAgent):
         """The Main Agent's tool call (as_tool): the whole conversation of the session, and the slot it booked."""
         conversation = self.conversation(session_id, question)
         booked = self.memory.booked.get(session_id) if self.memory is not None else None
-        return self.consult(session_id, lambda: self.propose_slots(conversation, booked))
+        return self.consult(session_id, lambda: self.first_message(conversation)
+                            or self.propose_slots(conversation, booked))
+
+    def first_message(self, conversation):
+        """The first message gets times only if it describes work with Python, as in every train conversation of
+        sms_conversations.json, where the recruiter asks about it first. In the app the candidate writes first, and
+        rule 2 of PROMPT ("asks for an interview time: sched") comes before the experience rule, so without this
+        check "let's have an interview tomorrow at 9" is booked at once. A separate yes/no question: the same rule in
+        the long prompt changed the answers of other cases. None = go on to propose_slots"""
+        if any(turn["speaker"] == "recruiter" for turn in conversation):
+            return None
+        sms = " ".join(turn["text"] for turn in conversation)
+        answer = self.llm.invoke(EXPERIENCE_QUESTION.format(text=sms)).content.strip().lower()
+        if answer.startswith("yes"):
+            return None
+        return SchedulingAdvisorResult(decision="Don't Sched", status="too early", reason=TOO_EARLY)
 
     def _build_tools(self):
         """The time of the conversation and the booked slot come from the code: the model cannot change them"""
@@ -322,9 +402,11 @@ class SchedulingAdvisor(AdvisorAgent):
             return result
 
         @tool(return_direct=True)
-        def dont_sched(reason: Literal["too early", "open question", "wants to stop"]) -> SchedulingAdvisorResult:
+        def dont_sched(reason: Literal["too early", "not qualified", "open question", "wants to stop"]
+                       ) -> SchedulingAdvisorResult:
             """This is not the right time for an interview."""
-            return SchedulingAdvisorResult(decision="Don't Sched", status=reason)
+            return SchedulingAdvisorResult(decision="Don't Sched", status=reason,
+                                           reason={"too early": TOO_EARLY, "not qualified": NOT_QUALIFIED}.get(reason))
 
         for t in (sched, dont_sched):
             t.handle_validation_error = True   # a wrong argument returns an error text, instead of stopping the program

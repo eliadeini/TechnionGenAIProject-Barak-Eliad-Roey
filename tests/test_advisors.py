@@ -211,6 +211,40 @@ def test_dont_sched(db):
     assert advice == SchedulingAdvisorResult(decision="Don't Sched", status="open question")
 
 
+def test_first_message_gets_times_only_with_python_work(db):
+    first = [{"speaker": "candidate", "text": "Hi, let's have an interview tomorrow at 9AM", "timestamp_utc": "2024-04-03T15:12:00Z"}]
+    assert SchedulingAdvisor(fake_llm(AIMessage(content="No")), db).first_message(first).status == "too early"
+    assert SchedulingAdvisor(fake_llm(AIMessage(content="yes")), db).first_message(first) is None
+    answered = [{"speaker": "recruiter", "text": "What have you built with Python?"}] + first
+    assert SchedulingAdvisor(fake_llm(), db).first_message(answered) is None   # not the first message: no question
+
+
+def test_a_first_message_without_python_work_is_never_booked(db):
+    """ask() runs first_message before the long prompt: the model is asked once, and no slot is searched"""
+    store = ConversationStore()
+    store.add("s", "candidate", "let's have an interview tomorrow at 9", datetime(2024, 4, 3, 15, 12))
+    llm = fake_llm(AIMessage(content="no"))
+    advisor = SchedulingAdvisor(llm, db, memory=store)
+    advisor.ask("let's have an interview tomorrow at 9", session_id="s")
+    result = advisor.get_last_result("s")
+    assert result.status == "too early" and not result.confirmed and not result.proposed_slots
+    assert len(llm.seen) == 1
+    assert "never say that a time is taken" in result.reason   # the Main Agent asks about experience instead
+
+
+def test_too_early_tells_the_main_agent_to_ask_about_experience(db):
+    """Without the reason the Main Agent wrote "no time is free" to a candidate who had only done a course"""
+    advice, _ = advise(db, call("dont_sched", reason="too early"))
+    assert advice.status == "too early" and "Ask one more question about their experience" in advice.reason
+
+
+def test_not_qualified_tells_the_main_agent_to_decline(db):
+    """Only a course, or code that AI tools wrote, after two questions: a polite no, and no times"""
+    advice, _ = advise(db, call("dont_sched", reason="not qualified"))
+    assert advice.status == "not qualified" and not advice.proposed_slots
+    assert "end the conversation" in advice.reason and "Do not offer interview times" in advice.reason
+
+
 def test_the_model_gets_the_time_of_the_conversation(db):
     _, llm = advise(db, call("dont_sched", reason="too early"))
     system_prompt = llm.seen[0][0].content
@@ -323,6 +357,21 @@ def test_info_advisor_answers_when_the_model_returns_null():
     llm = fake_llm(AIMessage(content='{"decision": null, "found": null, "answer": null, "next_message": null}'))
     result = InfoAdvisor(llm=llm, retriever=lambda q, k: []).answer([{"speaker": "candidate", "text": "Hi"}])
     assert (result.decision, result.found, result.answer, result.reply_text) == ("info_not_needed", False, "", "")
+
+
+def test_info_advisor_answers_when_the_whole_output_is_null():
+    result = InfoAdvisor(llm=fake_llm(AIMessage(content="null")), retriever=lambda q, k: []).answer(
+        [{"speaker": "candidate", "text": "Hi"}])
+    assert (result.decision, result.found, result.answer, result.reply_text) == ("info_not_needed", False, "", "")
+
+
+def test_info_advisor_searches_five_chunks():
+    seen_k = []
+    llm = fake_llm(call("search_position_and_company", query="stack"),
+                   AIMessage(content='{"decision": "info_needed", "found": true, "answer": "x", "next_message": "x"}'))
+    InfoAdvisor(llm=llm, retriever=lambda q, k: seen_k.append(k) or []).answer(
+        [{"speaker": "candidate", "text": "What is the tech stack?"}])
+    assert seen_k == [5]
 
 
 # ---------- the Advisors inside the skeleton ----------
