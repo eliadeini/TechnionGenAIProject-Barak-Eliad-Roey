@@ -28,7 +28,9 @@ You have 3 advisors:
 3. Exit Advisor: helps you decide whether to end the conversation.
 Consult each advisor at most once per message, then write one short SMS to the candidate.
 Offer only interview times that the Scheduling Advisor returned.
-Always write the SMS in the language the candidate writes in."""
+Say that a time is taken, or that no time is free, only when the Scheduling Advisor's status is "not available" or "no free slots".
+Always write the SMS in the language the candidate writes in.
+The candidate's gender is unknown: in Hebrew, address them in the plural ("תרצו", "לכם"), never in the masculine or feminine singular."""
 
 
 class MainAgent(BaseAgent):
@@ -95,6 +97,8 @@ class MainAgent(BaseAgent):
                                            "else. " + self._advice(scheduling=scheduling))
         elif scheduling is not None and scheduling.proposed_slots:
             action = Action.SCHEDULE   # times were offered (sms_conversations.json labels this turn "schedule")
+        elif scheduling is not None and scheduling.status == "not qualified":
+            action = Action.END   # no Python code of their own after two questions: the SMS declines politely
         elif exit_verdict is not None and exit_verdict.should_end:
             action = Action.END
 
