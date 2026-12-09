@@ -7,7 +7,7 @@ Product Operations Specialist
 Product Ops
 
 ## Team
-Product, Velunexa Works
+Product, Tech
 
 ## Location and work model
 Tel Aviv, Israel. Hybrid: 3 office / 2 home. Full-time.

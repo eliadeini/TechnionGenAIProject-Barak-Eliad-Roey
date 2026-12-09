@@ -7,7 +7,7 @@ Data Scientist
 Data Scientist
 
 ## Team
-Applied Intelligence, Velunexa Works
+Applied Intelligence, Tech
 
 ## Location and work model
 Haifa, Israel. Hybrid: 3 office / 2 home. Full-time.

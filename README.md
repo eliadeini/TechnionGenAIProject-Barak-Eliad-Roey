@@ -40,11 +40,12 @@
 
 ## About The Project
 
-> An SMS recruiting chatbot for a Python Developer position. A Main Agent talks with the candidate and consults
+> An SMS recruiting chatbot for the company's 50 open jobs (`data/jobs`); a candidate who names no job applies for
+> the course's Python Developer position. A Main Agent talks with the candidate and consults
 > three Advisors as tools: the Scheduling Advisor finds interview slots in the recruiters' SQL calendar, the Info
-> Advisor answers questions about the position from the job description (RAG), and the Exit Advisor, a small local
+> Advisor answers questions about the job and the company (RAG), and the Exit Advisor, a small local
 > fine-tuned model, says whether the conversation should end. When the candidate agrees to a free slot, the Main
-> Agent books it.<br>
+> Agent books it in that job's calendar.<br>
 
 <div style="background: #272822; color: #f8f8f2; padding: 10px; border-radius: 8px;">
   <b> Technologies:</b> Python, LangChain, OpenAI API (gpt-6-luna, text-embedding-3-small), Chroma, SQL Server (pyodbc), SQLite, Hugging Face Transformers + TRL (SFT) + PEFT (LoRA), Streamlit
@@ -58,7 +59,10 @@
 
 - [x] Main Agent with the three Advisors as tools (`BaseAgent.as_tool`)
 - [x] Scheduling Advisor: function calling (Sched / Don't Sched); the model reads the wish, SQL decides what is free
-- [x] Info Advisor: RAG over the job description PDF and the company page (embeddings in Chroma, cosine distance)
+- [x] All 50 jobs of `data/jobs`: the candidate names a job (`choose_job`), and the screening asks only whether they
+  worked with that job's main skill or its technologies; what they built is left to the interview
+- [x] Info Advisor: RAG over the job description PDF, the job pages and the company page (embeddings in Chroma,
+  cosine distance, filtered by the conversation's job)
 - [x] Exit Advisor: Qwen2.5-0.5B-Instruct fine-tuned with SFT (TRL) and LoRA (PEFT), run locally (End / Stay)
 - [x] Booking in the recruiters' calendar (`dbo.Schedule` of db_Tech.sql) by the Main Agent
 - [x] Streamlit chat
@@ -115,8 +119,10 @@ Then:
 streamlit run streamlit_app/streamlit_main.py
 ```
 
-The sidebar sets the time of the conversation's first SMS: now by default, or a day in 2024 for the time of the
-course's conversations. Every later SMS is that time plus the real time that passed since the first one.
+The candidate sees the conversation only, and the first SMS is dated now. The recruiters' view
+(`streamlit run streamlit_app/streamlit_main.py -- --recruiter`) adds a sidebar that sets the time of the
+conversation's first SMS (now by default, or a day in 2024 for the time of the course's conversations), and shows the
+action and reasoning of every reply. Every later SMS is the first one's time plus the real time that passed since it.
 
 db_Tech.sql holds the days of 2024 only. When the app starts (`warm_up`), it adds to `dbo.Schedule` the days up to
 35 days from today (the days the search covers), by the same rules, if they are missing. It only inserts rows; the

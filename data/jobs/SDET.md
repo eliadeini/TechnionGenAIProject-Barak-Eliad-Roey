@@ -7,7 +7,7 @@ Software Engineer in Test
 SDET
 
 ## Team
-Quality Engineering, Velunexa Works
+Quality Engineering, Tech
 
 ## Location and work model
 Haifa, Israel. Hybrid: 3 office / 2 home. Full-time.

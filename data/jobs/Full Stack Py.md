@@ -7,7 +7,7 @@ Python Full Stack Engineer
 Full Stack Py
 
 ## Team
-Customer Engineering, Velunexa Works
+Customer Engineering, Tech
 
 ## Location and work model
 Haifa, Israel. Hybrid: 3 office / 2 home. Full-time.

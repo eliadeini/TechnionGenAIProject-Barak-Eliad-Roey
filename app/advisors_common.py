@@ -11,6 +11,7 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_openai import ChatOpenAI
 
 from app.consts import DEFAULT_MODEL, REASONING_EFFORT
+from app.jobs import DEFAULT_JOB
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -59,6 +60,10 @@ class AdvisorAgent(BaseAgent):
             return self.memory.turns(session_id)
         # local time, like ConversationStore.add; the Z keeps the format of sms_conversations.json
         return [{"speaker": "candidate", "text": question, "timestamp_utc": f"{datetime.now():%Y-%m-%dT%H:%M:%S}Z"}]
+
+    def job(self, session_id):
+        """The job of the session's conversation (ConversationStore.job of app/main.py); DEFAULT_JOB without a store."""
+        return self.memory.job(session_id) if self.memory is not None else DEFAULT_JOB
 
     def consult(self, session_id, compute):
         """The Advisor's answer to the Main Agent's tool call, as text: computed once per turn and kept with

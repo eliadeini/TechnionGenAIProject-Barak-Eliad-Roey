@@ -7,7 +7,7 @@ DevOps Engineer
 DevOps Eng
 
 ## Team
-Infrastructure and Reliability, Velunexa Works
+Infrastructure and Reliability, Tech
 
 ## Location and work model
 Haifa, Israel. Hybrid: 3 office / 2 home. Full-time.

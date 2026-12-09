@@ -7,7 +7,7 @@ IT Support Specialist
 IT Support
 
 ## Team
-IT and Business Systems, Velunexa Works
+IT and Business Systems, Tech
 
 ## Location and work model
 Haifa, Israel. On-site. Full-time.

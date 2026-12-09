@@ -7,7 +7,7 @@ Security Operations Analyst
 SOC Analyst
 
 ## Team
-Security Engineering, Velunexa Works
+Security Engineering, Tech
 
 ## Location and work model
 Haifa, Israel. On-site. Full-time.

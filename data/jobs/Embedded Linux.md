@@ -7,7 +7,7 @@ Embedded Linux Engineer
 Embedded Linux
 
 ## Team
-Edge Systems, Velunexa Works
+Edge Systems, Tech
 
 ## Location and work model
 Haifa, Israel. On-site. Full-time.

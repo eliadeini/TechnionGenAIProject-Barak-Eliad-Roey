@@ -5,6 +5,7 @@ import json
 import sys
 import threading
 import time
+import tomllib
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,6 +31,7 @@ from app.exit_advisor import exit_advisor as exit_module
 from app.exit_advisor.exit_advisor import INSTRUCTIONS, ExitAdvisor, normalize, predict
 from app.fine_tuning import fine_tune
 from app.info_advisor.info_advisor import InfoAdvisor, InfoAdvisorResult, retrieve
+from app.jobs import JOBS, fill
 from app.main import ConversationStore
 from app.main_agent.main_agent import MainAgent
 from app.scheduling_advisor.scheduling_advisor import (ScheduleDB, SchedulingAdvisor, SchedulingAdvisorResult, list_dates,
@@ -260,8 +262,9 @@ def test_first_message_gets_times_only_with_python_work(db):
     result = advisor.get_last_result("s")
     assert result.status == "too early" and not result.proposed_slots and len(llm.seen) == 1
     assert "never say that a time is taken" in result.reason   # the Main Agent asks about experience instead
-    assert "SMS: let's have an interview tomorrow at 9" in llm.seen[0][0].content   # EXPERIENCE_QUESTION
-    assert SchedulingAdvisor(fake_llm(AIMessage(content="Yes.")), db).experience_answer(store.turns("s"), first=True) == "yes"
+    assert "Never ask what they built" in result.reason   # the user's rule: experience is enough, the interview does the rest
+    assert "Candidate: let's have an interview tomorrow at 9" in llm.seen[0][0].content   # EXPERIENCE_QUESTION
+    assert SchedulingAdvisor(fake_llm(AIMessage(content="Yes.")), db).experience_answer(store.turns("s")) == "yes"
     assert SchedulingAdvisor(fake_llm(AIMessage(content="maybe")), db).experience_answer(store.turns("s")) == "no"
 
 
@@ -279,7 +282,7 @@ def test_no_times_before_talking_about_the_job(db):
     result = SchedulingAdvisor(llm, db).advise("s", CURSE_THEN_A_TIME)
     assert result.status == "too early" and not result.proposed_slots and not result.confirmed
     assert "never say that a time is taken" in result.reason
-    assert "Candidate: fuk u" in llm.seen[0][0].content   # TALKED_ABOUT_THE_JOB_QUESTION reads the whole conversation
+    assert "Candidate: fuk u" in llm.seen[0][0].content   # EXPERIENCE_QUESTION reads the whole conversation
 
 
 def test_after_talking_about_the_job_the_question_is_not_asked_again(db):
@@ -304,7 +307,8 @@ def test_an_impossible_number_of_years_gets_a_question_not_a_no(db):
     llm = fake_llm(AIMessage(content="impossible"))
     result = SchedulingAdvisor(llm, db).advise("s", SIXTY_YEARS)
     assert result.status == "implausible" and not result.proposed_slots and len(llm.seen) == 1
-    assert "more years than Python has existed" in result.reason and "Do not decline them" in result.reason
+    assert "more years with Python or a technology of the job than is possible" in result.reason
+    assert "Do not decline them" in result.reason
     # later: asked again on every turn, so "ok, I have only 10 years" is checked again and gets times
     later = SIXTY_YEARS + [
         {"speaker": "recruiter", "text": "Python exists since 1991. How many years have you really written Python code?",
@@ -358,7 +362,7 @@ def test_dont_sched_tells_the_main_agent_what_to_write(db, reason, says):
 def test_not_qualified_gives_the_real_reason_and_no_years(db):
     # with "the job asks for 3+ years" here, 2 years of their own code got "3 years are required" (conversation 1)
     advice, _ = advise(db, call("dont_sched", reason="not qualified"), talked_about_the_job=False)
-    assert "Python code they wrote themselves" in advice.reason and "3+" not in advice.reason
+    assert "has not worked with Python or the job's technologies" in advice.reason and "3+" not in advice.reason
     assert "Never give a number of years as the reason" in advice.reason
 
 
@@ -408,12 +412,55 @@ def test_sql_server_calendar_searches_a_copy_of_its_rows(monkeypatch):
     from app.scheduling_advisor.scheduling_advisor import SqlServerCalendar
     rows = [(datetime.strptime(d, "%Y-%m-%d").date(), datetime.strptime(t, "%H:%M").time(), p, a)
             for d, t, p, a in ScheduleDB.slots("2024-04-01", "2024-05-31").itertuples(index=False)]
-    monkeypatch.setattr("app.tools.calendar_tools.get_slots", lambda first_day: rows)
+    monkeypatch.setattr("app.tools.calendar_tools.get_slots",
+                        lambda first_day, position: [row for row in rows if row[2] == position])
     calendar, local = SqlServerCalendar(), ScheduleDB(frame=ScheduleDB.slots("2024-04-01", "2024-05-31"))
     wish = (NOW_TEXT, ["2024-04-08"], ["15:00"])
     assert calendar.get_next_three_dates(*wish).equals(local.get_next_three_dates(*wish))
     assert calendar.free_days(NOW_TEXT, ["2024-04-04", "2024-05-07"]) == local.free_days(NOW_TEXT, ["2024-04-04", "2024-05-07"])
     local.engine.dispose()
+
+
+def test_the_scheduling_advisor_screens_and_searches_for_the_conversations_job():
+    # an Application Security Engineer candidate was asked about Python, and "5 years of Semgrep and OWASP ZAP" was not
+    # enough: now the job's skill and technologies are in the prompts, and its own slots are searched
+    db = ScheduleDB(frame=ScheduleDB.slots("2024-04-01", "2024-05-31", positions=["AppSec Eng"]).assign(available=1))
+    store = ConversationStore()
+    store.jobs["s"] = "AppSec Eng"
+    store.add("s", "candidate", "I worked with TypeScript, Semgrep, OWASP ZAP and Git for 5 years", NOW)
+    llm = fake_llm(AIMessage(content="yes"), call("sched", reason="Any time", agreed=False))
+    advisor = SchedulingAdvisor(llm, db, memory=store)
+    advisor.ask("", session_id="s")
+    result = advisor.get_last_result("s")
+    assert result.status == "offer" and len(result.proposed_slots) == 3
+    question, prompt = llm.seen[0][0].content, llm.seen[1][0].content
+    assert "worked with application security or with technologies of the job (Python, Semgrep, OWASP ZAP, Git)" in question
+    assert "The candidate applies for the Application Security Engineer position" in prompt
+    # the calendar has slots for this job only: the default job finds none
+    assert advisor.find_slots(NOW).status == "no free slots"
+    assert advisor.find_slots(NOW, job=JOBS["AppSec Eng"]).status == "offer"
+
+
+def test_extend_adds_the_days_ahead_for_every_job(monkeypatch):
+    # db_Tech.sql has slots for four jobs; the app adds the days ahead for all 50, after each job's own last day
+    from app.scheduling_advisor.scheduling_advisor import SqlServerCalendar
+    from app.tools import calendar_tools
+    today = datetime.now().date()
+    course = ("Python Dev", "Sql Dev", "Analyst", "ML")
+    added = []
+    monkeypatch.setattr(calendar_tools, "last_dates", lambda: {p: today + timedelta(days=10) for p in course})
+    monkeypatch.setattr(calendar_tools, "add_slots", lambda rows: added.extend(rows) or len(rows))
+    assert SqlServerCalendar.extend(days_ahead=35) == len(added) > 0
+    first = {}
+    for day, _, position, _ in added:
+        first[position] = min(first.get(position, day), day)
+    assert set(first) == set(JOBS)
+    assert all(first[p] > today + timedelta(days=10) for p in course)   # after the rows they already have
+    assert first["AppSec Eng"] <= today + timedelta(days=2)   # from today (the first open day)
+    assert max(day for day, *_ in added) <= today + timedelta(days=35)
+    added.clear()
+    monkeypatch.setattr(calendar_tools, "last_dates", lambda: {p: today + timedelta(days=35) for p in JOBS})
+    assert SqlServerCalendar.extend(days_ahead=35) == 0 and added == []   # nothing missing: nothing written
 
 
 class FakeConnection:
@@ -527,34 +574,21 @@ def test_turns_of_two_candidates_do_not_wait_for_each_other(monkeypatch):
     assert main.session_lock("a") is main.session_lock("a") is not main.session_lock("b")   # one turn at a time each
 
 
-NO_PYTHON_IN_THE_PROMPTS = """
-import json
-import app.consts as consts
-consts.POSITION_TITLE, consts.MAIN_SKILL = "Go Developer", "Go"   # another position, before the prompts are built
-from app.exit_advisor import exit_advisor
-from app.info_advisor import info_advisor
-from app.main_agent import main_agent
-from app.scheduling_advisor import scheduling_advisor as s
-prompts = {"main": main_agent.SYSTEM_PROMPT, "scheduling": s.PROMPT, "too early": s.TOO_EARLY,
-           "not qualified": s.NOT_QUALIFIED, "implausible": s.IMPLAUSIBLE, "first SMS": s.EXPERIENCE_QUESTION,
-           "later SMS": s.TALKED_ABOUT_THE_JOB_QUESTION, "info": info_advisor.PROMPT, "exit": exit_advisor.INSTRUCTIONS}
-print(json.dumps({"python": [name for name, p in prompts.items() if "Python" in p or "{skill}" in p or "{position}" in p],
-                  "go": [name for name, p in prompts.items() if any(f"{w} Go" in p or f"Go {w}" in p
-                                                                     for w in ("with", "Developer", "code"))]}))
-"""
-
-
 def test_no_prompt_assumes_a_python_job():
-    # the prompts take the position and its main skill from app/consts.py, so with another position none says Python
-    import subprocess
-    root = Path(__file__).resolve().parents[1]
-    run = subprocess.run([sys.executable, "-c", NO_PYTHON_IN_THE_PROMPTS], cwd=root, capture_output=True, text=True,
-                         timeout=300)
-    assert run.returncode == 0, run.stderr
-    found = json.loads(run.stdout.strip().splitlines()[-1])
-    assert found["python"] == []
-    assert set(found["go"]) == {"scheduling", "too early", "not qualified", "implausible", "first SMS", "later SMS",
-                                "info", "exit"}   # the Main Agent's prompt names no position at all
+    # every prompt takes the job, its main skill and its technologies from the conversation (app/jobs.py). Only the
+    # Exit Advisor keeps the text it was trained with
+    from app.info_advisor import info_advisor
+    from app.main_agent import main_agent
+    from app.scheduling_advisor import scheduling_advisor as s
+    prompts = {"main": main_agent.SYSTEM_PROMPT, "scheduling": s.PROMPT, "too early": s.TOO_EARLY,
+               "not qualified": s.NOT_QUALIFIED, "implausible": s.IMPLAUSIBLE, "experience": s.EXPERIENCE_QUESTION,
+               "info": info_advisor.PROMPT}
+    assert [name for name, p in prompts.items() if "Python" in p] == []
+    go = JOBS["Backend Go"]
+    assert "Python" not in go.stack
+    assert [name for name, p in prompts.items() if "Python" in fill(p, go)] == []
+    assert [name for name, p in prompts.items() if "{skill}" in p and "with Go" not in fill(p, go)] == []
+    assert "{job}" in main_agent.SYSTEM_PROMPT   # the Main Agent gets the conversation's job on every turn
 
 
 def test_slots_text_has_the_year_only_when_it_is_another_year():
@@ -596,34 +630,43 @@ def test_pdf_is_read_and_split():
     assert all(len(c) <= 400 for c in chunks)
 
 
-def test_the_company_page_is_embedded_with_the_job_description():
-    # "tell me about the company" got "I don't have details": the PDF says little about it (bug report, conversation 4)
+def test_every_job_and_the_company_page_are_embedded_with_their_job():
+    # "tell me about the company" got "I don't have details": the PDF says little about it (bug report, conversation 4).
+    # Every job's page has its code, so a search covers the conversation's job and the company only
     chunks = embedding.chunks()
-    pdf = [text for i, text in chunks.items() if i.startswith("chunk_")]
-    company = [text for i, text in chunks.items() if i.startswith("company_")]
+    pdf = [text for i, (text, meta) in chunks.items() if i.startswith("chunk_") and meta == {"job": "Python Dev"}]
+    company = [text for i, (text, meta) in chunks.items() if i.startswith("company_") and meta == {"job": ""}]
     assert pdf == embedding.SPLITTER.split_text(embedding.read_pdf_text()) and len(company) > 10
     assert any("founded in Haifa in 2018" in text for text in company)
-    # one name for the company, as in the PDF ("Tech company"), the database and the page title; no other position
-    assert not any("Velunexa" in text for text in chunks.values()) and any(text.startswith("# Tech") for text in company)
-    assert set(embedding.SOURCES.values()) == {embedding.JOB_PDF, embedding.COMPANY_PAGE}
+    assert {meta["job"] for _, meta in chunks.values()} == set(JOBS) | {""}   # all 50 jobs
+    appsec = [text for i, (text, meta) in chunks.items() if meta == {"job": "AppSec Eng"}]
+    assert appsec and all(i.startswith("job AppSec Eng_") for i, (_, meta) in chunks.items() if meta["job"] == "AppSec Eng")
+    assert any("Semgrep" in text for text in appsec)
+    # one name for the company, as in the PDF ("Tech company"), the database and the page title
+    assert not any("Velunexa" in text for text, _ in chunks.values()) and any(text.startswith("# Tech") for text in company)
 
 
 def test_a_second_build_updates_the_folder_to_the_files(tmp_path, monkeypatch):
-    # before, a folder with chunks was never updated: it kept the 50 job files an earlier run had put there
-    monkeypatch.setattr(embedding, "chunks", lambda: {"chunk_0": "Strong Python skills", "company_0": "Old name",
-                                                      "jobs_0": "Another position"})
+    # before, a folder with chunks was never updated: it kept what an earlier run had put there. A chunk whose job
+    # changed is embedded again, with its new job
+    monkeypatch.setattr(embedding, "chunks", lambda: {"chunk_0": ("Strong Python skills", {"job": "Python Dev"}),
+                                                      "company_0": ("Old name", {"job": ""}),
+                                                      "jobs_0": ("Another position", {"job": "Sql Dev"})})
     store = embedding.build_store(chroma_dir=tmp_path, embeddings=FakeEmbeddings())
-    monkeypatch.setattr(embedding, "chunks", lambda: {"chunk_0": "Strong Python skills", "company_0": "Tech",
-                                                      "company_1": "Founded in Haifa"})
+    monkeypatch.setattr(embedding, "chunks", lambda: {"chunk_0": ("Strong Python skills", {"job": "Full Stack Py"}),
+                                                      "company_0": ("Tech", {"job": ""}),
+                                                      "company_1": ("Founded in Haifa", {"job": ""})})
     embedding.build_store(chroma_dir=tmp_path, embeddings=FakeEmbeddings())
-    stored = store.get(include=["documents"])
-    assert dict(zip(stored["ids"], stored["documents"])) == {"chunk_0": "Strong Python skills", "company_0": "Tech",
-                                                             "company_1": "Founded in Haifa"}
+    stored = store.get(include=["documents", "metadatas"])
+    assert dict(zip(stored["ids"], zip(stored["documents"], stored["metadatas"]))) == {
+        "chunk_0": ("Strong Python skills", {"job": "Full Stack Py"}), "company_0": ("Tech", {"job": ""}),
+        "company_1": ("Founded in Haifa", {"job": ""})}
 
 
 def test_collection_uses_cosine_and_returns_closest(tmp_path, monkeypatch):
     chunks = ["We use SQL databases", "Strong Python skills", "Salary is discussed in the interview"]
-    monkeypatch.setattr(embedding, "chunks", lambda: {f"chunk_{i}": text for i, text in enumerate(chunks)})
+    monkeypatch.setattr(embedding, "chunks", lambda: {f"chunk_{i}": (text, {"job": "Python Dev"})
+                                                      for i, text in enumerate(chunks)})
     store = embedding.build_store(chroma_dir=tmp_path, embeddings=FakeEmbeddings())
     assert store._collection.configuration_json["hnsw"]["space"] == "cosine"
     assert len(store.get()["ids"]) == 3
@@ -633,6 +676,17 @@ def test_collection_uses_cosine_and_returns_closest(tmp_path, monkeypatch):
     assert best == "We use SQL databases" and 0 <= distance < 0.1
 
 
+def test_a_search_covers_the_conversations_job_and_the_company(tmp_path, monkeypatch):
+    monkeypatch.setattr(embedding, "chunks", lambda: {
+        "job Python Dev_0": ("Python Developer: Python and SQL", {"job": "Python Dev"}),
+        "job Sql Dev_0": ("SQL Developer: SQL salary", {"job": "Sql Dev"}),
+        "company_0": ("Tech pays a salary", {"job": ""})})
+    store = embedding.build_store(chroma_dir=tmp_path, embeddings=FakeEmbeddings())
+    found = [text for text, _ in retrieve("salary sql", k=5, store=store, job="Python Dev")]
+    assert sorted(found) == ["Python Developer: Python and SQL", "Tech pays a salary"]   # not the SQL Developer job
+    assert len(retrieve("salary sql", k=5, store=store)) == 3   # without a job: every document
+
+
 def test_search_before_the_offline_embedding_says_what_to_run(tmp_path):
     with pytest.raises(RuntimeError, match="python -m app.embedding.embedding"):
         retrieve("Do I need SQL?", store=embedding.open_store(tmp_path, FakeEmbeddings()))
@@ -640,23 +694,26 @@ def test_search_before_the_offline_embedding_says_what_to_run(tmp_path):
 
 def test_answer_calls_the_search_tool():
     queries = []
-    llm = fake_llm(call("search_position_and_company", query="SQL"),
-                   AIMessage(content='{"decision": "info_needed", "found": true, "answer": "SQL is required", '
-                                     '"next_message": "Yes, SQL is required. Have you used it?"}'))
-    advisor = InfoAdvisor(llm=llm, retriever=lambda q, k: queries.append(q) or [("We use SQL databases", 0.02)])
+    answer = AIMessage(content='{"decision": "info_needed", "found": true, "answer": "SQL is required", '
+                               '"next_message": "Yes, SQL is required. Have you used it?"}')
+    llm = fake_llm(call("search_position_and_company", query="SQL"), answer,
+                   call("search_position_and_company", query="SQL"), answer)
+    advisor = InfoAdvisor(llm=llm, retriever=lambda q, k, job: queries.append((q, job)) or [("We use SQL databases", 0.02)])
     result = advisor.answer([{"speaker": "recruiter", "text": "How many years of Python?"},
                              {"speaker": "candidate", "text": "Four. Do I need SQL?"}])
     assert isinstance(result, InfoAdvisorResult)
     assert result.decision == "info_needed" and result.found
     assert result.reply_text.startswith("Yes, SQL")
-    assert queries == ["SQL"]
+    assert queries == [("SQL", "Python Dev")]   # the conversation's job: by default the course's Python Developer
+    advisor.answer([{"speaker": "candidate", "text": "Do I need SQL?"}], job=JOBS["AppSec Eng"])
+    assert queries[-1] == ("SQL", "AppSec Eng")
 
 
 def test_info_advisor_parses_a_string_false_as_false():
     llm = fake_llm(call("search_position_and_company", query="on-call"),
                    AIMessage(content='{"decision": "info_needed", "found": "false", "answer": "", '
                                      '"next_message": "The recruiter can answer that. Anything else?"}'))
-    advisor = InfoAdvisor(llm=llm, retriever=lambda query, k: [("We develop software in Python.", 0.1)])
+    advisor = InfoAdvisor(llm=llm, retriever=lambda query, k, job: [("We develop software in Python.", 0.1)])
     result = advisor.answer([{"speaker": "candidate", "text": "Is there an on-call rotation?"}])
     assert result.decision == "info_needed" and result.found is False
 
@@ -691,7 +748,7 @@ def test_info_advisor_searches_five_chunks():
     seen_k = []
     llm = fake_llm(call("search_position_and_company", query="stack"),
                    AIMessage(content='{"decision": "info_needed", "found": true, "answer": "x", "next_message": "x"}'))
-    InfoAdvisor(llm=llm, retriever=lambda q, k: seen_k.append(k) or []).answer(
+    InfoAdvisor(llm=llm, retriever=lambda q, k, job: seen_k.append(k) or []).answer(
         [{"speaker": "candidate", "text": "What is the tech stack?"}])
     assert seen_k == [5]
 
@@ -831,13 +888,13 @@ def test_a_failed_turn_leaves_no_trace_in_the_main_agents_history(calendar, monk
     store.add("s", "recruiter", "Could you come on Thursday, April 4 at 10 AM?", datetime(2024, 4, 3, 15, 0))
     main_agent_module = sys.modules[MainAgent.__module__]
 
-    def sql_server_is_off(date, time):
+    def sql_server_is_off(date, time, position):
         raise ConnectionError("SQL Server is off")
 
     monkeypatch.setattr(main_agent_module, "book_slot", sql_server_is_off)
     with pytest.raises(ConnectionError):
         main.handle_message("s", "Thursday at 10 works", datetime(2024, 4, 3, 15, 12))
-    monkeypatch.setattr(main_agent_module, "book_slot", lambda date, time: True)
+    monkeypatch.setattr(main_agent_module, "book_slot", lambda date, time, position: True)
     main.handle_message("s", "Thursday at 10 works", datetime(2024, 4, 3, 15, 13))
 
     assert [t["text"] for t in store.turns("s")] == ["Could you come on Thursday, April 4 at 10 AM?",
@@ -931,6 +988,47 @@ def test_the_page_shows_a_booking_and_its_cancellation(monkeypatch):
     assert [i.value for i in page.info] == ["Interview cancelled: 2026-12-10 12:00"]
 
 
+def test_the_candidate_sees_only_the_conversation(monkeypatch):
+    # section א of the bug report: the Deploy button and the menu, "Show the agents' work", the demo notes and the
+    # sidebar were all on the candidate's screen
+    times = []
+
+    def handle_message(session_id, text, when):
+        times.append(when)
+        return schemas.AgentDecision(action="continue", reply_text="What did you build?", reasoning="asked")
+
+    page = open_page(monkeypatch, handle_message)
+    page.chat_input[0].set_value("Hi").run()
+    assert not page.exception
+    assert [t.value for t in page.title] == ["Recruiting Chatbot"] and not page.caption
+    assert not page.sidebar.children and not page.toggle and not page.expander and not page.metric
+    assert abs(times[0] - datetime.now()) < timedelta(minutes=2)   # the first SMS is dated now
+    config = tomllib.loads((Path(__file__).resolve().parents[1] / ".streamlit" / "config.toml").read_text("utf-8"))
+    assert config["client"]["toolbarMode"] == "minimal"   # no Deploy button, no menu
+    assert config["server"]["address"] == "localhost"   # bug 23
+
+
+def test_the_recruiters_view_sets_the_time_and_shows_the_action(monkeypatch):
+    # streamlit run streamlit_app/streamlit_main.py -- --recruiter
+    times = []
+
+    def handle_message(session_id, text, when):
+        times.append(when)
+        return schemas.AgentDecision(action="schedule", reply_text="Thursday at 10?", reasoning="offered slots")
+
+    monkeypatch.setattr(sys, "argv", ["streamlit_main.py", "--recruiter"])
+    page = open_page(monkeypatch, handle_message)
+    page.sidebar.date_input[0].set_value(datetime(2024, 4, 3).date())
+    page.sidebar.time_input[0].set_value(datetime(2024, 4, 3, 15, 0).time())
+    page.chat_input[0].set_value("Hi").run()
+    assert not page.exception
+    assert times == [datetime(2024, 4, 3, 15, 0)]   # a course day, for replaying the course's conversations
+    assert [e.label for e in page.expander] == ["Action: schedule"]
+    assert [b.label for b in page.sidebar.button] == ["New conversation"]
+    assert page.sidebar.metric[0].value == "2 / 30"
+    assert not page.toggle
+
+
 def test_a_failed_message_is_dropped_also_when_the_user_clicks_during_the_turn(monkeypatch):
     def handle_message(session_id, text, when):
         click_during_the_turn()
@@ -946,7 +1044,7 @@ def test_build_builds_the_agents_once_also_from_two_threads(monkeypatch):
     # warm_up (the UI's loading) and the first handle_message can meet in build()
     built = []
 
-    def slow_main_agent(*advisors, booked=None):
+    def slow_main_agent(*advisors, booked=None, jobs=None):
         built.append(advisors)
         time.sleep(0.3)
         return SimpleNamespace()

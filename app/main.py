@@ -5,20 +5,26 @@ from datetime import datetime
 
 from app.exit_advisor.exit_advisor import ExitAdvisor   # imports app.advisors_common, which loads .env first
 from app.info_advisor.info_advisor import InfoAdvisor
+from app.jobs import DEFAULT_JOB, JOBS
 from app.main_agent.main_agent import MainAgent
 from app.scheduling_advisor.scheduling_advisor import SchedulingAdvisor, SqlServerCalendar
 
 
 class ConversationStore:
-    """session_id -> the turns of the conversation (the format of sms_conversations.json), and the booked slot.
-    The Main Agent passes an Advisor only its own question, so every Advisor reads the conversation from here."""
+    """session_id -> the turns of the conversation (the format of sms_conversations.json), the booked slot and the
+    job. The Main Agent passes an Advisor only its own question, so every Advisor reads the conversation from here."""
 
     def __init__(self):
         self.conversations = {}   # session_id -> [{"speaker", "text", "timestamp_utc"}, ...]
-        self.booked = {}          # session_id -> "YYYY-MM-DD HH:MM"
+        self.booked = {}          # session_id -> "YYYY-MM-DD HH:MM", in the calendar of the conversation's job
+        self.jobs = {}            # session_id -> the code of the job the candidate chose (the Main Agent's choose_job)
 
     def turns(self, session_id):
         return self.conversations.setdefault(session_id, [])
+
+    def job(self, session_id):
+        """The job of the conversation: the one the candidate chose, or DEFAULT_JOB."""
+        return JOBS.get(self.jobs.get(session_id), DEFAULT_JOB)
 
     def add(self, session_id, speaker, text, time):
         # the time as sent (local in the app); the Z only keeps the format of sms_conversations.json
@@ -48,7 +54,7 @@ def build():
         if _agent is None:
             # booked: the Main Agent books and releases, the Scheduling Advisor reads the candidate's slot
             _agent = MainAgent(ExitAdvisor(memory=store), SchedulingAdvisor(memory=store), InfoAdvisor(memory=store),
-                               booked=store.booked)
+                               booked=store.booked, jobs=store.jobs)
     return _agent
 
 

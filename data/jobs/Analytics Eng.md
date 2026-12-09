@@ -7,7 +7,7 @@ Analytics Engineer
 Analytics Eng
 
 ## Team
-Product Analytics, Velunexa Works
+Product Analytics, Tech
 
 ## Location and work model
 Tel Aviv, Israel. Hybrid: 3 office / 2 home. Full-time.

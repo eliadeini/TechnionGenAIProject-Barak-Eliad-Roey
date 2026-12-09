@@ -7,7 +7,7 @@ Embedded Software Engineer
 Embedded C
 
 ## Team
-Edge Systems, Velunexa Works
+Edge Systems, Tech
 
 ## Location and work model
 Haifa, Israel. On-site. Full-time.

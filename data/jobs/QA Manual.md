@@ -7,7 +7,7 @@ Software QA Engineer
 QA Manual
 
 ## Team
-Quality Engineering, Velunexa Works
+Quality Engineering, Tech
 
 ## Location and work model
 Haifa, Israel. On-site. Full-time.

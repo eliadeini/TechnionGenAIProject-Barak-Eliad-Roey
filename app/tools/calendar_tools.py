@@ -1,8 +1,10 @@
 """SQL-backed calendar tools, used by the Scheduling Advisor and the Main Agent.
 
 Talks to the `Tech` database defined in db_Tech.sql: a single dbo.Schedule
-table (ScheduleID, date, time, position, available). This project only
-schedules interviews for the "Python Dev" position.
+table (ScheduleID, date, time, position, available). Every job has its own
+slots: position is the job's code (app/jobs.py). db_Tech.sql has 2024 slots
+for four of them; the app adds the days ahead for every job
+(SqlServerCalendar.extend in app/scheduling_advisor).
 """
 
 import os
@@ -10,7 +12,9 @@ from datetime import date as date_type, time as time_type
 
 import pyodbc
 
-POSITION = "Python Dev"
+from app.jobs import DEFAULT_CODE
+
+POSITION = DEFAULT_CODE   # the job of a conversation whose candidate named no other
 
 # db_Tech.sql is T-SQL (SQL Server dialect), so this connects via pyodbc.
 # Defaults to a local SQL Server Express LocalDB instance (Windows
@@ -27,22 +31,23 @@ def _get_connection():
     return pyodbc.connect(CONNECTION_STRING)
 
 
-def get_slots(first_day: date_type):
-    """All the slots of POSITION from `first_day` on, booked or free, as
+def get_slots(first_day: date_type, position: str = POSITION):
+    """All the slots of `position` from `first_day` on, booked or free, as
     (date, time, position, available) rows. The Scheduling Advisor searches
     a copy of them (SqlServerCalendar in app/scheduling_advisor)."""
     with _get_connection() as conn:
         return conn.cursor().execute(
             "SELECT [date], [time], position, available FROM dbo.Schedule "
             "WHERE position = ? AND [date] >= ?",
-            POSITION, first_day,
+            position, first_day,
         ).fetchall()
 
 
-def last_date():
-    """The last date in dbo.Schedule (any position), or None if it is empty."""
+def last_dates():
+    """position -> the last date of its slots in dbo.Schedule. A position without slots is not in it."""
     with _get_connection() as conn:
-        return conn.cursor().execute("SELECT MAX([date]) FROM dbo.Schedule").fetchone()[0]
+        return dict(conn.cursor().execute(
+            "SELECT position, MAX([date]) FROM dbo.Schedule GROUP BY position").fetchall())
 
 
 def add_slots(rows) -> int:
@@ -66,8 +71,8 @@ def is_course_data(slot_date: date_type) -> bool:
     return slot_date < date_type.today()
 
 
-def book_slot(slot_date: date_type, slot_time: time_type) -> bool:
-    """Mark the given (date, time) slot for POSITION as booked (available=0).
+def book_slot(slot_date: date_type, slot_time: time_type, position: str = POSITION) -> bool:
+    """Mark the given (date, time) slot of `position` as booked (available=0).
 
     This is the Main Agent's responsibility, not the Scheduling Advisor's --
     per the spec, the Advisor only proposes/validates slots, while the Main
@@ -84,20 +89,20 @@ def book_slot(slot_date: date_type, slot_time: time_type) -> bool:
         if is_course_data(slot_date):
             row = cursor.execute(
                 "SELECT available FROM dbo.Schedule WHERE position = ? AND [date] = ? AND [time] = ?",
-                POSITION, slot_date, slot_time,
+                position, slot_date, slot_time,
             ).fetchone()
             return bool(row and row[0])
         cursor.execute(
             "UPDATE dbo.Schedule SET available = 0 "
             "WHERE position = ? AND [date] = ? AND [time] = ? AND available = 1",
-            POSITION, slot_date, slot_time,
+            position, slot_date, slot_time,
         )
         conn.commit()
         return cursor.rowcount > 0
 
 
-def release_slot(slot_date: date_type, slot_time: time_type) -> None:
-    """Mark the given (date, time) slot for POSITION as free again (available=1).
+def release_slot(slot_date: date_type, slot_time: time_type, position: str = POSITION) -> None:
+    """Mark the given (date, time) slot of `position` as free again (available=1).
 
     Called by the Main Agent when a candidate who already booked moves the
     interview to another slot: the old slot goes back to the calendar. A slot
@@ -110,6 +115,6 @@ def release_slot(slot_date: date_type, slot_time: time_type) -> None:
         cursor.execute(
             "UPDATE dbo.Schedule SET available = 1 "
             "WHERE position = ? AND [date] = ? AND [time] = ?",
-            POSITION, slot_date, slot_time,
+            position, slot_date, slot_time,
         )
         conn.commit()
