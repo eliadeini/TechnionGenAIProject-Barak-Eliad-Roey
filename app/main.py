@@ -27,8 +27,18 @@ class ConversationStore:
 
 store = ConversationStore()
 _agent = None
-_lock = threading.Lock()         # one turn at a time: the Main Agent keeps the session of the current turn in itself
 _build_lock = threading.Lock()   # warm_up and the first turn can reach build() together
+# one turn at a time per conversation, and conversations side by side: the agents keep what belongs to a turn in a
+# ContextVar, so two candidates do not mix (bug report, bug 20: one lock for everyone, so each waited for OpenAI's
+# answer to the others)
+_session_locks = {}
+_session_locks_lock = threading.Lock()
+
+
+def session_lock(session_id):
+    """The lock of one conversation: its turns follow each other, as SMS do."""
+    with _session_locks_lock:
+        return _session_locks.setdefault(session_id, threading.Lock())
 
 
 def build():
@@ -43,8 +53,9 @@ def build():
 
 
 def warm_up():
-    """Once, before the first SMS: builds the agents, makes sure the SQL Server calendar has the next 30 days
-    (db_Tech.sql holds 2024 only) and loads the local Exit Advisor model, so the first candidate does not wait."""
+    """Once, before the first SMS: builds the agents, makes sure the SQL Server calendar has the days the search
+    covers (DAYS_AHEAD from today; db_Tech.sql holds 2024 only) and loads the local Exit Advisor model, so the first
+    candidate does not wait."""
     agent = build()
     if isinstance(agent.scheduling_advisor.db, SqlServerCalendar):
         SqlServerCalendar.extend()
@@ -54,7 +65,7 @@ def warm_up():
 def handle_message(session_id: str, text: str, timestamp):
     """One turn of the conversation; returns the AgentDecision (action and reply). `timestamp` is when `text` was sent:
     it is saved with the message, so the Scheduling Advisor reads "next Friday" from the time of the conversation."""
-    with _lock:
+    with session_lock(session_id):
         agent = build()
         for advisor in (agent.exit_advisor, agent.scheduling_advisor, agent.info_advisor):
             advisor.new_turn(session_id)   # an answer of the previous turn is not an answer of this one

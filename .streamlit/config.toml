@@ -1,0 +1,7 @@
+# Read by `streamlit run` from the project root.
+
+[server]
+# Only this computer can open the app (bug report, bug 23: Streamlit listened on every network interface, so the
+# router decided whether the app was reachable from outside). To open it to the network on purpose, run
+#   streamlit run streamlit_app/streamlit_main.py --server.address 0.0.0.0
+address = "localhost"

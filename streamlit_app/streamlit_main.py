@@ -45,9 +45,12 @@ def load_agents():
 try:
     load_agents()
 except Exception:   # e.g. no OPENAI_API_KEY, SQL Server is off, or the local Exit Advisor model did not load
-    traceback.print_exc()   # the details go to the server log only: an OpenAI error quotes part of the key
-    st.error("The chatbot could not start (the error is in the server log). Usually it is OPENAI_API_KEY in the .env "
-             "file. It can also be SQL Server (the calendar) or the local Exit Advisor model.")
+    # the details go to the server log only: an OpenAI error quotes part of the key, and the candidate is not the one
+    # who can fix it (bug report, bug 17: the page named OPENAI_API_KEY and the .env file)
+    traceback.print_exc()
+    print("The chatbot could not start. Usually it is OPENAI_API_KEY in the .env file; it can also be SQL Server "
+          "(the calendar) or the local Exit Advisor model.", file=sys.stderr)
+    st.error("The chatbot is not available right now. Please try again later.")
     st.stop()
 
 st.session_state.setdefault("session_id", str(uuid.uuid4()))   # one conversation per browser session
@@ -84,15 +87,22 @@ def show_text(text):
 
 
 def show_decision(decision):
-    """The slot booked in the turn, and with "Show the agents' work" the action and its reasoning."""
+    """The slot booked or cancelled in the turn, and with "Show the agents' work" the action and its reasoning."""
     if decision.get("booked_slot"):
-        st.success(f"Interview booked: {decision['booked_slot']}")
+        # a day before today is the course's data: book_slot does not write it (app/tools/calendar_tools.py)
+        test = " (a test date: the calendar in SQL Server was not changed)" \
+            if decision["booked_slot"][:10] < f"{datetime.now():%Y-%m-%d}" else ""
+        st.success(f"Interview booked: {decision['booked_slot']}{test}")
+    if decision.get("cancelled_slot"):
+        st.info(f"Interview cancelled: {decision['cancelled_slot']}")
     if show_details:
         with st.expander(f"Action: {decision['action']}"):
             show_text(f"Reasoning: {decision.get('reasoning') or ''}")
 
 
 for message in st.session_state.messages:
+    if not message["content"].strip():   # an empty reply is not drawn as an empty bubble
+        continue
     with st.chat_message(message["role"]):
         show_text(message["content"])
         if message.get("decision"):
@@ -124,6 +134,7 @@ if user_text := st.chat_input("Type an SMS...", max_chars=500, disabled=at_limit
                 details = decision.model_dump(mode="json")
                 booked_now = store.booked.get(session_id)
                 details["booked_slot"] = booked_now if booked_now != booked_before else None   # booked in this turn
+                details["cancelled_slot"] = booked_before if booked_before and not booked_now else None
                 # saved before anything is drawn: a click during the turn reruns the page, and the reply must stay
                 messages.append({"role": "assistant", "content": decision.reply_text, "decision": details})
             except Exception:   # e.g. a timeout of the OpenAI API

@@ -59,6 +59,13 @@ def add_slots(rows) -> int:
     return len(rows)
 
 
+def is_course_data(slot_date: date_type) -> bool:
+    """A day before today: db_Tech.sql's 2024 rows (the course's data). A real conversation only books from now on, so
+    such a booking comes from a test with a course date in the sidebar, and it must not change the course's data
+    (bug report, bug 19: a test of 2024 marked 2024 slots as taken in dbo.Schedule)."""
+    return slot_date < date_type.today()
+
+
 def book_slot(slot_date: date_type, slot_time: time_type) -> bool:
     """Mark the given (date, time) slot for POSITION as booked (available=0).
 
@@ -68,10 +75,18 @@ def book_slot(slot_date: date_type, slot_time: time_type) -> bool:
 
     Returns True if a matching available slot was found and booked, False if
     it was already taken (e.g. a race with another candidate) or doesn't
-    exist.
+    exist. A slot of the course's data (is_course_data) is only read: True if
+    it is free, and it stays free in dbo.Schedule; the booking lives in the
+    app's memory only.
     """
     with _get_connection() as conn:
         cursor = conn.cursor()
+        if is_course_data(slot_date):
+            row = cursor.execute(
+                "SELECT available FROM dbo.Schedule WHERE position = ? AND [date] = ? AND [time] = ?",
+                POSITION, slot_date, slot_time,
+            ).fetchone()
+            return bool(row and row[0])
         cursor.execute(
             "UPDATE dbo.Schedule SET available = 0 "
             "WHERE position = ? AND [date] = ? AND [time] = ? AND available = 1",
@@ -85,8 +100,11 @@ def release_slot(slot_date: date_type, slot_time: time_type) -> None:
     """Mark the given (date, time) slot for POSITION as free again (available=1).
 
     Called by the Main Agent when a candidate who already booked moves the
-    interview to another slot: the old slot goes back to the calendar.
+    interview to another slot: the old slot goes back to the calendar. A slot
+    of the course's data was never written (book_slot), so nothing changes.
     """
+    if is_course_data(slot_date):
+        return
     with _get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute(

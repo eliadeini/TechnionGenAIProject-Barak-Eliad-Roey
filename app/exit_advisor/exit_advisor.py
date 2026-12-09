@@ -3,6 +3,7 @@ A local Qwen2.5-0.5B-Instruct with our LoRA adapter (app/fine_tuning/fine_tune.p
 message. LocalExitModel wraps it as a LangChain chat model, so it runs through the AgentExecutor like the others."""
 import os
 import re
+import threading
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -10,6 +11,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app.advisors_common import ROOT, AdvisorAgent, format_history
+from app.consts import for_the_position
 from app.schemas import ExitAdvisorResult
 
 BASE_MODEL_ID = "Qwen/Qwen2.5-0.5B-Instruct"
@@ -17,15 +19,16 @@ BASE_MODEL_ID = "Qwen/Qwen2.5-0.5B-Instruct"
 BASE_MODEL_REVISION = "7ae557604adf67be50417f59c2c2f167def9a775"
 EXIT_ADAPTER_DIR = ROOT / "models" / "exit_advisor_lora"   # written by app/fine_tuning/fine_tune.py
 
-INSTRUCTIONS = """# Identity
-You are the Exit Advisor of an SMS recruiting chatbot for a Python Developer position.
+# The system message of the training data too (app/fine_tuning): for another position, train the adapter again
+INSTRUCTIONS = for_the_position("""# Identity
+You are the Exit Advisor of an SMS recruiting chatbot for a {position} position.
 
 # Instructions
 * Read the conversation and decide whether the recruiter's next message should end the conversation.
 * Answer End if the candidate agreed to or named a specific interview time, or is not interested, or asked not to be contacted.
 * Answer Stay in every other case: the candidate asked a question, described experience, or turned down the offered times.
 * Respond with only one word: End or Stay.
-"""
+""")
 LABELS = ["End", "Stay"]
 
 
@@ -84,19 +87,24 @@ class ExitAdvisor(AdvisorAgent):
         """predict: tests pass a function text -> label."""
         self.pipe = None
         self._predict = predict
+        # one load and one answer at a time: the local model is shared by every conversation, and two candidates'
+        # turns can run at the same time (app/main.py). An answer takes well under a second
+        self._model_lock = threading.Lock()
         super().__init__(tools=[], system_prompt=INSTRUCTIONS, llm=LocalExitModel(advisor=self), memory=memory)
 
     def load_model(self):
         """Loads the fine-tuned model now (app.main.warm_up); otherwise the first answer loads it."""
-        if self._predict is None and self.pipe is None:   # stays None if loading fails, so the next call tries again
-            self.pipe = load_pipeline()
+        with self._model_lock:
+            if self._predict is None and self.pipe is None:   # stays None if loading fails, so the next call tries again
+                self.pipe = load_pipeline()
 
     def predict_text(self, text):
         """One greedy answer for one conversation."""
         if self._predict:
             return self._predict(text)
         self.load_model()
-        return predict(self.pipe, text)
+        with self._model_lock:
+            return predict(self.pipe, text)
 
     def ask(self, question, session_id="default"):
         """The Main Agent's tool call (as_tool): decides from the complete conversation of the session."""

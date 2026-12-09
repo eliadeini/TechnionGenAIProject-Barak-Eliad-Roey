@@ -53,21 +53,24 @@ Optional keys:
 
 1. Install "ODBC Driver 17 for SQL Server" from Microsoft.
 2. Have SQL Server running: LocalDB (`sqllocaldb info` lists `MSSQLLocalDB`) or a full SQL Server.
-3. Run `db_Tech.sql` once (SSMS, Azure Data Studio, or `sqlcmd -S "(localdb)\MSSQLLocalDB" -i db_Tech.sql`).
+3. Run `db_Tech.sql` once (SSMS, Azure Data Studio, or `sqlcmd -S "(localdb)\MSSQLLocalDB" -i db_Tech.sql`). It is
+   the file of the assignment's appendix C, unchanged: the `dbo.Schedule` table with four positions.
    It **drops and recreates** the `Tech` database, so warn the person before running it again on a database that
    already has bookings.
 
-The script fills `dbo.Schedule` with the days of 2024 only. When the app starts, it adds the days up to 30 days from
-today by the same rules (it only inserts rows; existing rows and bookings stay).
+The script fills `dbo.Schedule` with the days of 2024 only. When the app starts, it adds the days up to 35 days from
+today by the same rules (it only inserts rows; existing rows and bookings stay). For more days, run
+`python -m app.tools.extend_calendar` (a year from today) or `python -m app.tools.extend_calendar 90`.
 
-### 4. The embedding step (once)
+### 4. The embedding step
 
 ```powershell
 python -m app.embedding.embedding
 ```
 
-It splits `data/Python Developer Job Description.pdf` into chunks and stores them in Chroma with OpenAI embeddings.
-It prints the number of chunks. Run it again only if the Chroma folder was deleted.
+It splits `data/Python Developer Job Description.pdf` and `data/company/company.md` into chunks and stores them in
+Chroma with OpenAI embeddings. It prints the number of chunks. Run it again after a change to those files: it embeds
+only what changed, and deletes chunks that are no longer in them.
 
 ### 5. Tests (optional but recommended)
 
@@ -75,7 +78,7 @@ It prints the number of chunks. Run it again only if the Chroma folder was delet
 python -m pytest -q
 ```
 
-Expected: all tests pass (58 at the time of writing). They need no API key, no internet and no SQL Server.
+Expected: all tests pass. They need no API key, no internet and no SQL Server.
 
 ### 6. Start the app
 
@@ -83,7 +86,8 @@ Expected: all tests pass (58 at the time of writing). They need no API key, no i
 streamlit run streamlit_app/streamlit_main.py
 ```
 
-The browser opens at http://localhost:8501. The first start shows "Loading the agents and the local Exit Advisor
+The browser opens at http://localhost:8501. The app listens on this computer only (`server.address` in
+`.streamlit/config.toml`), so other computers on the network cannot open it. The first start shows "Loading the agents and the local Exit Advisor
 model" for a while: it downloads the base model the first time, extends the calendar, and loads the model.
 
 ## Using the app
@@ -93,19 +97,21 @@ model" for a while: it downloads the base model the first time, extends the cale
   course's conversations (`data/sms_conversations.json`). Later SMS add the real time that has passed.
 - "New conversation" starts a new session. "Show the agents' work" shows the action (continue / schedule / end) and
   which advisors were consulted.
-- An agreed slot is booked in `dbo.Schedule` (available = 0), and the UI shows "Interview booked".
+- An agreed slot is booked in `dbo.Schedule` (available = 0), and the UI shows "Interview booked". On a date before
+  today (a test on the course's 2024 days) the booking stays in the app's memory, `dbo.Schedule` does not change, and
+  the UI says "a test date".
 
 ## Common problems
 
 | Symptom | Cause and fix |
 |---|---|
-| "The chatbot could not start" | The details are in the terminal running Streamlit. Usually `OPENAI_API_KEY` is missing in `.env`. It can also be SQL Server or the Exit model. |
+| "The chatbot is not available right now" | The details are in the terminal running Streamlit. Usually `OPENAI_API_KEY` is missing in `.env`. It can also be SQL Server or the Exit model. |
 | `pyodbc ... Data source name not found` or `IM002` | ODBC Driver 17 is not installed, or the driver name in `TECH_DB_CONNECTION_STRING` is wrong. |
 | `Login failed` / `Cannot open database "Tech"` / LocalDB errors | `db_Tech.sql` was not run, LocalDB is not installed, or the server name is wrong. Set `TECH_DB_CONNECTION_STRING`. |
 | `The job description is not in Chroma yet` | Run step 4. |
 | `400 ... reasoning_effort ... gpt-6-luna` | An old copy of `app/base_agent/base_agent.py`. Pull the latest `main`. |
 | Very slow first start, or out of memory | First-time model download, or too little RAM. Set `EXIT_DTYPE=bfloat16`. |
-| No free slots offered | The search covers up to 30 days from today (or 2024, if the sidebar date is in 2024). Restart the app to extend the calendar again. |
+| No free slots offered | The search covers 35 days from the date of the conversation (set in the sidebar). `dbo.Schedule` has 2024 and the days up to 35 days from the app's last start: restart the app to extend it again. |
 | `ModuleNotFoundError: No module named 'app'` | The command was not run from the project root, or the virtual environment is not active. |
 
 ## Other entry points

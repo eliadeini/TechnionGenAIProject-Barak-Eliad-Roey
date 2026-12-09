@@ -3,10 +3,11 @@
     python -m app.tools.extend_calendar 90       up to 90 days from today
 
 db_Tech.sql holds the days of 2024 only, so a conversation of today would find no free slot. This adds the days after
-the end of the table (today at the earliest), by the rules of db_Tech.sql, when less than 30 days are left. It only
-inserts rows: the 2024 rows and every booking stay as they are. To undo it:
+the end of the table (today at the earliest), by the rules of db_Tech.sql, up to the given day. It only inserts rows:
+the 2024 rows and every booking stay as they are. To undo it:
     DELETE FROM dbo.Schedule WHERE [date] > '2024-12-31'
-The app never runs this by itself."""
+The app does the same on every start (app.main.warm_up), but only up to the days its search covers (DAYS_AHEAD of
+app/scheduling_advisor). Run this script for more days."""
 import sys
 
 # imports app.advisors_common, which loads .env (TECH_DB_CONNECTION_STRING) before calendar_tools reads it
