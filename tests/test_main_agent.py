@@ -1,6 +1,7 @@
 """Tests of the Main Agent's decision after the model's turn: the action, the booking and the reply.
 The model's turn is played back (no API key, no internet, no SQL Server).
 Run:  python -m pytest -q"""
+import json
 import threading
 from datetime import datetime
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import StructuredTool
 
 from app.main_agent import main_agent as main_agent_module
-from app.main_agent.main_agent import EXIT_TOOL, SCHEDULING_TOOL, MainAgent
+from app.main_agent.main_agent import EXIT_TOOL, JOB_TOOL, SCHEDULING_TOOL, MainAgent
 from app.schemas import Action
 from app.scheduling_advisor.scheduling_advisor import SchedulingAdvisorResult
 
@@ -36,6 +37,9 @@ class FakeAdvisor:
     def new_turn(self, session_id):
         self.last = None
 
+    def forget(self, session_id):   # the Scheduling Advisor's: the candidate chose another job
+        self.forgotten = getattr(self, "forgotten", []) + [session_id]
+
 
 def offer(*slots):
     return SchedulingAdvisorResult(decision="Sched", status="offer", proposed_slots=list(slots),
@@ -51,17 +55,22 @@ def agreed(slot):
 @pytest.fixture
 def calendar(monkeypatch):
     """book_slot and release_slot of the Main Agent, recorded. taken: the slots someone else already booked."""
-    calls = SimpleNamespace(booked=[], released=[], taken=set())
+    calls = SimpleNamespace(booked=[], released=[], taken=set(), positions=[])
 
-    def book(d, t):
+    def book(d, t, position):
         slot = f"{d} {t:%H:%M}"
+        calls.positions.append(position)
         if slot in calls.taken:
             return False
         calls.booked.append(slot)
         return True
 
+    def release(d, t, position):
+        calls.positions.append(position)
+        calls.released.append(f"{d} {t:%H:%M}")
+
     monkeypatch.setattr(main_agent_module, "book_slot", book)
-    monkeypatch.setattr(main_agent_module, "release_slot", lambda d, t: calls.released.append(f"{d} {t:%H:%M}"))
+    monkeypatch.setattr(main_agent_module, "release_slot", release)
     return calls
 
 
@@ -102,6 +111,30 @@ def play(agent, tools, output="Here is my answer."):
     steps = [(SimpleNamespace(tool=name), "") for name in tools]
     agent.runnable = SimpleNamespace(invoke=lambda *a, **k: {"output": output, "intermediate_steps": steps})
     return agent.handle_turn("s", "hi", NOW)
+
+
+def test_choose_job_moves_the_conversation_to_that_job(monkeypatch, calendar):
+    # the candidate asked for the Application Security Engineer job and was asked about Python
+    agent = make_agent(monkeypatch, scheduling=agreed("2026-12-10 11:00"), says="booked")
+    tool = next(t for t in agent.tools if t.name == JOB_TOOL)
+    assert "AppSec Eng: Application Security Engineer (Senior, Tel Aviv)" in tool.description   # the 50 open jobs
+    assert "Python Dev: Python Developer" in tool.description
+    reply = json.loads(agent._choose_job("s", "AppSec Eng"))
+    assert reply["job"] == "Application Security Engineer" and "Semgrep" in reply["technologies"]
+    assert agent.jobs == {"s": "AppSec Eng"} and agent.scheduling_advisor.forgotten == ["s"]   # asked again, for it
+    assert agent._job_text("s").startswith("Application Security Engineer (code AppSec Eng, main skill application")
+    decision = play(agent, [SCHEDULING_TOOL])
+    assert decision.action == Action.END and calendar.positions == ["AppSec Eng"]   # booked in its own calendar
+    assert decision.reasoning.startswith("job: AppSec Eng;")
+    # with a booked interview the job stays: the slot is in that job's calendar, one interview per conversation
+    assert agent._choose_job("s", "Python Dev").startswith("Not changed")
+    assert agent.jobs == {"s": "AppSec Eng"}
+
+
+def test_a_candidate_who_names_no_job_applies_for_the_default_one(monkeypatch, calendar):
+    agent = make_agent(monkeypatch, scheduling=agreed("2024-04-04 10:00"), says="booked")
+    decision = play(agent, [SCHEDULING_TOOL])
+    assert calendar.positions == ["Python Dev"] and decision.reasoning.startswith("job: Python Dev;")
 
 
 def test_the_action_comes_from_every_advisor_consulted_not_only_the_first(monkeypatch, calendar):
@@ -276,7 +309,10 @@ def test_user_message_comes_before_the_tool_calls_of_the_turn(monkeypatch):
     # bugs 9-11 of the bug report: only the Scheduling Advisor decides, the years are not a reason, a vague claim
     # gets a question about the position's main skill
     assert "never give a number of years as the reason" in agent.prompt.messages[0].prompt.template
-    assert '"experience in everything" is not enough, so ask about that skill' in agent.prompt.messages[0].prompt.template
+    assert '"experience in everything" is not enough, so ask whether they worked with that skill, by its name' \
+        in agent.prompt.messages[0].prompt.template
+    # the user's rule: experience with the job's skill or technologies is enough, the interview covers the rest
+    assert "Never ask what they built or for how long" in agent.prompt.messages[0].prompt.template
     # bugs 12-15: the year as in reply_text, "the latest free time" only from the calendar, calendar questions answered
     assert "with a year only when reply_text has one" in agent.prompt.messages[0].prompt.template
     assert "the latest free time, only if the Scheduling Advisor returned it" in agent.prompt.messages[0].prompt.template

@@ -58,8 +58,9 @@ Optional keys:
    It **drops and recreates** the `Tech` database, so warn the person before running it again on a database that
    already has bookings.
 
-The script fills `dbo.Schedule` with the days of 2024 only. When the app starts, it adds the days up to 35 days from
-today by the same rules (it only inserts rows; existing rows and bookings stay). For more days, run
+The script fills `dbo.Schedule` with the days of 2024 only, for four positions. When the app starts, it adds the days
+up to 35 days from today by the same rules, for every job in `data/jobs` (it only inserts rows; existing rows and
+bookings stay). For more days, run
 `python -m app.tools.extend_calendar` (a year from today) or `python -m app.tools.extend_calendar 90`.
 
 ### 4. The embedding step
@@ -68,8 +69,8 @@ today by the same rules (it only inserts rows; existing rows and bookings stay).
 python -m app.embedding.embedding
 ```
 
-It splits `data/Python Developer Job Description.pdf` and `data/company/company.md` into chunks and stores them in
-Chroma with OpenAI embeddings. It prints the number of chunks. Run it again after a change to those files: it embeds
+It splits `data/Python Developer Job Description.pdf`, the job pages of `data/jobs` and `data/company/company.md`
+into chunks and stores them in Chroma with OpenAI embeddings, each with its job. It prints the number of chunks. Run it again after a change to those files: it embeds
 only what changed, and deletes chunks that are no longer in them.
 
 ### 5. Tests (optional but recommended)
@@ -93,10 +94,18 @@ model" for a while: it downloads the base model the first time, extends the cale
 ## Using the app
 
 - You play the candidate: write the first SMS. The bot answers in the language you write in (the UI is in English).
-- The sidebar sets the time of the conversation's first SMS: now by default, or a day in 2024 to replay the
-  course's conversations (`data/sms_conversations.json`). Later SMS add the real time that has passed.
-- "New conversation" starts a new session. "Show the agents' work" shows the action (continue / schedule / end) and
-  which advisors were consulted.
+  The candidate's screen has the conversation only: no Deploy button or menu (`client.toolbarMode` in
+  `.streamlit/config.toml`) and no sidebar. The first SMS is dated now. To start a new conversation, reload the page.
+  The page looks like a WhatsApp chat, light also on a computer set to dark mode (`theme.base` in the same file).
+- The recruiters' view adds a sidebar and, under every reply, its action (continue / schedule / end) and reasoning:
+
+  ```powershell
+  streamlit run streamlit_app/streamlit_main.py -- --recruiter
+  ```
+
+  The sidebar sets the time of the conversation's first SMS: now by default, or a day in 2024 to replay the course's
+  conversations (`data/sms_conversations.json`). Later SMS add the real time that has passed. It also has "New
+  conversation" and the message count.
 - An agreed slot is booked in `dbo.Schedule` (available = 0), and the UI shows "Interview booked". On a date before
   today (a test on the course's 2024 days) the booking stays in the app's memory, `dbo.Schedule` does not change, and
   the UI says "a test date".
@@ -111,7 +120,7 @@ model" for a while: it downloads the base model the first time, extends the cale
 | `The job description is not in Chroma yet` | Run step 4. |
 | `400 ... reasoning_effort ... gpt-6-luna` | An old copy of `app/base_agent/base_agent.py`. Pull the latest `main`. |
 | Very slow first start, or out of memory | First-time model download, or too little RAM. Set `EXIT_DTYPE=bfloat16`. |
-| No free slots offered | The search covers 35 days from the date of the conversation (set in the sidebar). `dbo.Schedule` has 2024 and the days up to 35 days from the app's last start: restart the app to extend it again. |
+| No free slots offered | The search covers 35 days from the date of the conversation (set in the recruiters' sidebar). `dbo.Schedule` has 2024 and the days up to 35 days from the app's last start: restart the app to extend it again. |
 | `ModuleNotFoundError: No module named 'app'` | The command was not run from the project root, or the virtual environment is not active. |
 
 ## Other entry points

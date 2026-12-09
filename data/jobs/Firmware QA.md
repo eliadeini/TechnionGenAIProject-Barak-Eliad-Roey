@@ -7,7 +7,7 @@ Firmware Validation Engineer
 Firmware QA
 
 ## Team
-Quality Engineering, Velunexa Works
+Quality Engineering, Tech
 
 ## Location and work model
 Haifa, Israel. On-site. Full-time.

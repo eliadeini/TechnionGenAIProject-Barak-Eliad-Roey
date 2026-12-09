@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app.advisors_common import ROOT, AdvisorAgent, format_history
-from app.consts import for_the_position
+from app.jobs import DEFAULT_JOB, fill
 from app.schemas import ExitAdvisorResult
 
 BASE_MODEL_ID = "Qwen/Qwen2.5-0.5B-Instruct"
@@ -19,8 +19,9 @@ BASE_MODEL_ID = "Qwen/Qwen2.5-0.5B-Instruct"
 BASE_MODEL_REVISION = "7ae557604adf67be50417f59c2c2f167def9a775"
 EXIT_ADAPTER_DIR = ROOT / "models" / "exit_advisor_lora"   # written by app/fine_tuning/fine_tune.py
 
-# The system message of the training data too (app/fine_tuning): for another position, train the adapter again
-INSTRUCTIONS = for_the_position("""# Identity
+# The system message of the training data too (app/fine_tuning), whose conversations are all about DEFAULT_JOB: the
+# adapter learned it with this text, so it stays the same for every job. End / Stay depends on the conversation only
+INSTRUCTIONS = fill("""# Identity
 You are the Exit Advisor of an SMS recruiting chatbot for a {position} position.
 
 # Instructions
@@ -28,7 +29,7 @@ You are the Exit Advisor of an SMS recruiting chatbot for a {position} position.
 * Answer End if the candidate agreed to or named a specific interview time, or is not interested, or asked not to be contacted.
 * Answer Stay in every other case: the candidate asked a question, described experience, or turned down the offered times.
 * Respond with only one word: End or Stay.
-""")
+""", DEFAULT_JOB)
 LABELS = ["End", "Stay"]
 
 

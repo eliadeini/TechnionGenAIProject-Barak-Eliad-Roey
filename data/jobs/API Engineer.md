@@ -7,7 +7,7 @@ API Platform Engineer
 API Engineer
 
 ## Team
-Developer Platform, Velunexa Works
+Developer Platform, Tech
 
 ## Location and work model
 Haifa, Israel. Hybrid: 3 office / 2 home. Full-time.

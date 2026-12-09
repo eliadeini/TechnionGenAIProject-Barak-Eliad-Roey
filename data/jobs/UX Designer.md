@@ -7,7 +7,7 @@ Product UX Designer
 UX Designer
 
 ## Team
-Design, Velunexa Works
+Design, Tech
 
 ## Location and work model
 Tel Aviv, Israel. Hybrid: 3 office / 2 home. Full-time.

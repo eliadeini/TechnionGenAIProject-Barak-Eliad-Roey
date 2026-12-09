@@ -5,3 +5,15 @@
 # router decided whether the app was reachable from outside). To open it to the network on purpose, run
 #   streamlit run streamlit_app/streamlit_main.py --server.address 0.0.0.0
 address = "localhost"
+
+[client]
+# The candidate sees no Deploy button and no menu (Rerun, Clear cache, Print, Record a screencast): bug 1 of the bug
+# report. To get them while developing, run with --client.toolbarMode developer
+toolbarMode = "minimal"
+
+[theme]
+# Light, as a WhatsApp chat, also on a computer set to dark mode. The page's colors (streamlit_main.py) follow the
+# theme: light-dark() takes their light values
+base = "light"
+# WhatsApp's green, in place of Streamlit's red: the frame of a field in focus, a button the mouse is over, the spinner
+primaryColor = "#00A884"

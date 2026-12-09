@@ -7,7 +7,7 @@ Identity and Access Engineer
 IAM Engineer
 
 ## Team
-Security Engineering, Velunexa Works
+Security Engineering, Tech
 
 ## Location and work model
 Tel Aviv, Israel. Hybrid: 3 office / 2 home. Full-time.

@@ -7,7 +7,7 @@ Web Platform Engineer
 Web Platform
 
 ## Team
-Developer Platform, Velunexa Works
+Developer Platform, Tech
 
 ## Location and work model
 Tel Aviv, Israel. Hybrid: 3 office / 2 home. Full-time.

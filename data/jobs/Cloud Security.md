@@ -7,7 +7,7 @@ Cloud Security Engineer
 Cloud Security
 
 ## Team
-Security Engineering, Velunexa Works
+Security Engineering, Tech
 
 ## Location and work model
 Haifa, Israel. Hybrid: 3 office / 2 home. Full-time.

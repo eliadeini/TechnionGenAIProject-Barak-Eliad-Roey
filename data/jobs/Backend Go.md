@@ -7,7 +7,7 @@ Go Backend Engineer
 Backend Go
 
 ## Team
-Data Applications, Velunexa Works
+Data Applications, Tech
 
 ## Location and work model
 Haifa, Israel. Hybrid: 3 office / 2 home. Full-time.

@@ -7,7 +7,7 @@ Azure Cloud Engineer
 Cloud Azure
 
 ## Team
-Customer Engineering, Velunexa Works
+Customer Engineering, Tech
 
 ## Location and work model
 Tel Aviv, Israel. Hybrid: 3 office / 2 home. Full-time.

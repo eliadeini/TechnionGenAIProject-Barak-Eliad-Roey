@@ -7,7 +7,7 @@ iOS Developer
 iOS Dev
 
 ## Team
-Experience Engineering, Velunexa Works
+Experience Engineering, Tech
 
 ## Location and work model
 Tel Aviv, Israel. Hybrid: 3 office / 2 home. Full-time.
