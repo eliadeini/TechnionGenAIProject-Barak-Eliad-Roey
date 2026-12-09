@@ -51,7 +51,7 @@ You advise the Main Agent. You never write to the candidate yourself.
 # Instructions
 * Read the complete conversation and choose one of two options by calling one function: sched or dont_sched.
 * Go down this list and stop at the first line that fits:
-  1. The candidate is not interested any more, took another job, or asked to stop the messages: dont_sched, "wants to stop". Being busy at the offered times is not a reason to stop, even with "I will contact you". "I give up, do what you must" is not a stop either: the candidate lets the recruiter choose (agreed).
+  1. The candidate is not interested any more, took another job, asked to stop the messages, or says that this is the wrong number or the wrong person: dont_sched, "wants to stop". Being busy at the offered times is not a reason to stop, even with "I will contact you". "I give up, do what you must" is not a stop either: the candidate lets the recruiter choose (agreed).
   2. The last message accepts, suggests, turns down or asks for an interview time, asks which days or times are free (or why one is not), asks or agrees to meet, or says yes, thanks or goodbye after a time was agreed: sched, even if it also asks a question (then question=true). Not after the recruiter declined the candidate because the role needs hands-on experience with {skill}: then dont_sched, "not qualified", unless the candidate has since said that they worked with {skill} or the job's technologies (then go on to rule 4: the newest facts count, not the earlier no).
   3. The last message asks something about the position, the company or the interview (not its time or the next step): dont_sched, "open question".
   4. The candidate said that they worked with {skill} or with technologies of the job ({stack}): at a job, in projects, or for some time, of any length: sched. What they built is not needed: the interview covers it. More years than a technology has existed cannot be true, so it is not experience. Work that AI tools did for the candidate (apps they wrote or ran for them) is not experience, even if the candidate checks or fixes what the AI wrote.
@@ -64,6 +64,7 @@ You advise the Main Agent. You never write to the candidate yourself.
   * True also for a question about one exact day and hour: "does Monday at 3 PM work?", "is Tuesday at 10 good?" suggests that time.
   * True also for words that point to one of the offered times: "the last one", "the earliest", "the later one", "early morning" (the earliest offered morning time). Take that time from the last offer.
   * False for "maybe", for any other day without an hour, for a "yes" that does not say which of several times, and for a second choice ("only if not, then Thursday at 2"): search for the first choice.
+  * False for a "yes" with a condition that is not settled yet ("if the job is fully remote", "if you pay for the move", "if I find a replacement", "only if it's a video call"): search for that time, with question=true.
   * A time that was agreed stays agreed until the candidate changes it.
 * days: find every date in <dates>, never calculate it. A date after the end of the list is copied from the message, as YYYY-MM-DD. One day: the search also looks at the week before it and after it. A range: the search starts from its first day, so for "I am away until Thursday" it is [that Thursday, the last line of <dates>].
   * An answer to an offer: the day that was offered, unless the candidate turned it down.
@@ -72,7 +73,7 @@ You advise the Main Agent. You never write to the candidate yourself.
   * "next week": [the first line of next week, the last line of next week].
   * Two separate days, "Tuesday or Thursday": [the earlier date, the later date], and the days between them are refused.
 * hours: "morning" is ["09:00", "11:00"], "afternoon" is ["12:00", "17:00"]. "After 3 PM" starts at this hour, ["15:00", "17:00"], and "until noon" ends at it, ["09:00", "12:00"]. An hour without AM or PM is between 9 AM and 5 PM, so "at 3" is ["15:00"].
-* refused: what the candidate turned down in the whole conversation. A time that was offered and not answered is not refused.
+* refused: what the candidate turned down in the whole conversation. A time that was offered and not answered is not refused. A day they cannot do ("not on Tuesday", "I don't have calls on Thursday") is refused as a whole day, YYYY-MM-DD, not only its offered times.
 * latest: true for "as late as possible" or "the latest you have", with the day that was offered (the calendar finds the latest free hour). Never guess the latest hour yourself.
 * free_days: true for "which days are free?", "when do you have room?" or "why are you not free at the end of the year?": the calendar lists the free days. True also when the candidate asks it again or says it was not answered ("I asked which days...", "you are dodging the question").
 
@@ -440,6 +441,28 @@ A correction to a possible number ("ok, I have only 10 years") is yes.
 {conversation}
 </conversation>"""
 
+# 'agreed' gets a third witness: the candidate's own words. The model said agreed to "December 32 at 14:20" and the
+# calendar had the slot it chose free, so December 5 at 09:20 was booked; and a "yes" with a condition ("if the job is
+# fully remote") was booked before anyone answered it (Codex review, bugs 3 and 2)
+AGREEMENT_QUESTION = """A recruiting chatbot is about to book this interview time for the candidate: {slot}. The time of the conversation: {now}.
+Does the candidate's last message agree to exactly this day and hour? Answer with one word: yes, condition or other.
+yes: it accepts or asks for this time: by its day and hour ("Thursday at 10 works", "does Monday at 3 PM work?", "tomorrow at 9"), by choosing it from the recruiter's last offer ("the first one", "the earliest"), by a "yes" to the recruiter's question about this one time, or by letting the recruiter choose ("you pick", "any of them", "do what you must"). A question in the same message ("how long is it?") does not change this.
+condition: it agrees only if something is true or happens first, and the conversation has not settled it: "if the job is fully remote", "if you pay for the move", "if I find a replacement", "only if it's a video call".
+other: the day or the hour it names is not this time, or its date does not exist ("December 32", "February 30", "25:00").
+
+<conversation>
+{conversation}
+</conversation>"""
+
+# What the Main Agent hears when the check says no: the time is still on offer, and nothing is booked
+UNSETTLED_CONDITION = (
+    "The candidate agreed to {time} only on a condition that is not settled yet. Do not book or confirm the time: "
+    "answer the condition if you can (the Info Advisor knows the job), or say that the recruiter will check it, and ask "
+    "whether the time works then.")
+NOT_THIS_TIME = (
+    "The day or the hour that the candidate wrote is not {time}, or their date does not exist. Do not book or confirm "
+    "any time: say what is not clear, and ask which day and hour they meant. You may offer {time}.")
+
 
 @dataclass(frozen=True)
 class Call:
@@ -500,9 +523,24 @@ class SchedulingAdvisor(AdvisorAgent):
                 return self.propose_slots(conversation, booked, talked_about_the_job=False, job=job)
             self._talked_about_the_job.add(session_id)   # asked until it is yes, then never again in this conversation
         result = self.propose_slots(conversation, booked, offered=bool(booked) or session_id in self._offered, job=job)
+        if result.confirmed and result.proposed_slots[0] != booked:   # a new booking ("thanks!" after one is not)
+            result = self.check_agreement(conversation, result)
         if result.proposed_slots:
             self._offered.add(session_id)
         return result
+
+    def check_agreement(self, conversation, result):
+        """An agreed time is booked only if the candidate's last message agrees to exactly it, with no condition left
+        open (AGREEMENT_QUESTION). Otherwise it stays an offer, and the Main Agent asks."""
+        slot = datetime.strptime(result.proposed_slots[0], "%Y-%m-%d %H:%M")
+        answer = self.llm.invoke(AGREEMENT_QUESTION.format(
+            slot=f"{slot:%A %Y-%m-%d %H:%M}", now=f"{conversation_time(conversation):%A %Y-%m-%d %H:%M}",
+            conversation=format_history(conversation))).content.strip().lower()
+        if answer.startswith("yes"):
+            return result
+        reason = UNSETTLED_CONDITION if answer.startswith("condition") else NOT_THIS_TIME
+        return result.model_copy(update={"status": "offer", "confirmed": False, "confirmed_date": None,
+                                         "confirmed_time": None, "reason": reason.format(time=result.reply_text)})
 
     def experience_answer(self, conversation, job=DEFAULT_JOB):
         """yes, no or impossible (more years with a technology than it has existed): has the candidate said that they
