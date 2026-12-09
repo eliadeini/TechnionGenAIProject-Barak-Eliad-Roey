@@ -5,12 +5,14 @@ import json
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pandas as pd
 import pytest
+import streamlit as st
 from sqlalchemy import text as sql
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -108,8 +110,44 @@ def test_every_free_slot_is_the_nearest_to_itself(db):
 
 
 def test_nearest_day_comes_first_and_then_the_nearest_hour(db):
-    slots = search(db, ["2024-04-08"], ["15:00"])   # there are no Mondays
-    assert {s[:10] for s in slots} == {"2024-04-09"} and slots[0] == "2024-04-09 15:00"
+    # there are no Mondays: the day before is as near as the day after (bug 15: a full day gets earlier days too)
+    slots = search(db, ["2024-04-08"], ["15:00"])
+    assert {s[:10] for s in slots} == {"2024-04-07", "2024-04-09"} and slots[0][11:] == "15:00"
+
+
+def test_a_range_of_days_is_a_limit_on_its_first_day(calendar):
+    # "I am away until Thursday" is [Thursday, ...]: never a day before it, even if it is nearer
+    assert all(s[:10] >= "2024-04-11" for s in search(calendar, ["2024-04-11", "2024-05-07"], ["09:00", "17:00"]))
+
+
+def test_only_slots_near_the_conversation(db):
+    # a conversation of 16/12/2016 was offered "Tuesday, January 2" of 2024 (bug report, conversation 2)
+    assert db.get_next_three_dates("2016-12-16 23:49", ["2016-12-17", "2017-01-19"], ["09:00", "17:00"]).empty
+    advisor = SchedulingAdvisor(fake_llm(), db)
+    assert advisor.find_slots(datetime(2016, 12, 16, 23, 49)).status == "no free slots"
+    assert advisor.find_slots(datetime(2016, 12, 16, 23, 49), ["2017-01-02"], ["17:00"]).status == "no free slots"
+    # no wish: up to the last line of <dates>, never later
+    assert all(s[:10] <= "2024-05-07" for s in search(db, ["2024-04-04", "2024-05-07"], ["17:00"]))
+    assert list_dates(NOW).split("\n")[-1].startswith("Tuesday 2024-05-07")
+
+
+def test_latest_hour_comes_from_the_calendar(db):
+    # "as late as possible": the latest free hours of the day, not 5 PM because the calendar ends at 5 (conversation 2)
+    free = pd.read_sql("SELECT time FROM Schedule WHERE position = 'Python Dev' AND available = 1 "
+                       "AND date = '2024-04-04' ORDER BY time DESC", con=db.engine)["time"].tolist()
+    assert search(db, ["2024-04-04"], ["09:00", "17:00"], latest=True) == [f"2024-04-04 {t}" for t in free[:3]]
+
+
+def test_free_days_are_the_days_with_a_free_slot(db):
+    free = pd.read_sql("SELECT DISTINCT date FROM Schedule WHERE position = 'Python Dev' AND available = 1 "
+                       "AND date BETWEEN '2024-04-04' AND '2024-05-07' ORDER BY date", con=db.engine)["date"].tolist()
+    assert db.free_days(NOW_TEXT, ["2024-04-04", "2024-05-07"]) == free
+    assert "2024-04-05" not in db.free_days(NOW_TEXT, ["2024-04-04", "2024-05-07"], refused=["2024-04-05"])
+    # through the tool: "which days are free?" (conversation 5 got "I have no verified information")
+    llm = fake_llm(call("sched", reason="Asks which days are free", agreed=False, free_days=True))
+    conversation = [{"speaker": "candidate", "text": "Which days are free?", "timestamp_utc": "2024-04-03T15:12:00Z"}]
+    result = SchedulingAdvisor(llm, db).propose_slots(conversation)
+    assert result.free_days[0] == "Thursday, April 4" and len(result.free_days) == len(free) and result.proposed_slots
 
 
 def test_refused_day_and_refused_hour(db):
@@ -125,10 +163,10 @@ def test_nothing_is_found_after_the_end_of_the_calendar(db):
 
 # ---------- Scheduling Advisor ----------
 
-def advise(db, answer, booked=None):
+def advise(db, answer, booked=None, talked_about_the_job=True):
     llm = fake_llm(answer)
     conversation = [{"speaker": "candidate", "text": "Friday at 10?", "timestamp_utc": "2024-04-03T15:12:00Z"}]
-    advice = SchedulingAdvisor(llm, db).propose_slots(conversation, booked)
+    advice = SchedulingAdvisor(llm, db).propose_slots(conversation, booked, talked_about_the_job)
     assert len(llm.seen) == 1   # one call to the model is enough
     return advice, llm
 
@@ -212,7 +250,8 @@ def test_dont_sched(db):
 
 
 def test_first_message_gets_times_only_with_python_work(db):
-    """ask() runs first_message before the long prompt: on "no" the model is asked once, and no slot is searched"""
+    """ask() asks about Python work before the long prompt: on "no" to a first SMS the model is asked once, and no slot
+    is searched"""
     store = ConversationStore()
     store.add("s", "candidate", "let's have an interview tomorrow at 9", datetime(2024, 4, 3, 15, 12))
     llm = fake_llm(AIMessage(content="no"))
@@ -221,17 +260,106 @@ def test_first_message_gets_times_only_with_python_work(db):
     result = advisor.get_last_result("s")
     assert result.status == "too early" and not result.proposed_slots and len(llm.seen) == 1
     assert "never say that a time is taken" in result.reason   # the Main Agent asks about experience instead
-    # "yes", or a conversation the recruiter already answered: go on to the long prompt
-    first = store.turns("s")
-    assert SchedulingAdvisor(fake_llm(AIMessage(content="yes")), db).first_message(first) is None
-    assert SchedulingAdvisor(fake_llm(), db).first_message([{"speaker": "recruiter", "text": "Hi"}] + first) is None
+    assert "SMS: let's have an interview tomorrow at 9" in llm.seen[0][0].content   # EXPERIENCE_QUESTION
+    assert SchedulingAdvisor(fake_llm(AIMessage(content="Yes.")), db).experience_answer(store.turns("s"), first=True) == "yes"
+    assert SchedulingAdvisor(fake_llm(AIMessage(content="maybe")), db).experience_answer(store.turns("s")) == "no"
+
+
+CURSE_THEN_A_TIME = [   # conversation 6 of the bug report, on April 3
+    {"speaker": "candidate", "text": "fuk u", "timestamp_utc": "2024-04-03T15:10:00Z"},
+    {"speaker": "recruiter", "text": "I'm here to help if you have any questions about the job or would like to "
+                                     "schedule an interview.", "timestamp_utc": "2024-04-03T15:11:00Z"},
+    {"speaker": "candidate", "text": "yes let's schedule tomorrow at 12", "timestamp_utc": "2024-04-03T15:12:00Z"}]
+NOON = call("sched", reason="Tomorrow at noon", agreed=True, days=["2024-04-04"], hours=["12:00"])
+
+
+def test_no_times_before_talking_about_the_job(db):
+    # rule 2 of the long prompt says sched to "let's schedule tomorrow at 12", but nobody said a word about Python
+    llm = fake_llm(AIMessage(content="no"), NOON)
+    result = SchedulingAdvisor(llm, db).advise("s", CURSE_THEN_A_TIME)
+    assert result.status == "too early" and not result.proposed_slots and not result.confirmed
+    assert "never say that a time is taken" in result.reason
+    assert "Candidate: fuk u" in llm.seen[0][0].content   # TALKED_ABOUT_THE_JOB_QUESTION reads the whole conversation
+
+
+def test_after_talking_about_the_job_the_question_is_not_asked_again(db):
+    llm = fake_llm(AIMessage(content="yes"), NOON, NOON)
+    advisor = SchedulingAdvisor(llm, db)
+    assert advisor.advise("s", CURSE_THEN_A_TIME).decision == "Sched"
+    assert advisor.advise("s", CURSE_THEN_A_TIME).decision == "Sched" and len(llm.seen) == 3   # one question only
+    # a candidate who booked already described it: no question
+    llm = fake_llm(NOON)
+    assert SchedulingAdvisor(llm, db).advise("t", CURSE_THEN_A_TIME, booked="2024-04-04 12:00").decision == "Sched"
+    assert len(llm.seen) == 1
+
+
+SIXTY_YEARS = [   # conversation 3 of the bug report, on April 3
+    {"speaker": "candidate", "text": "I designed a really cool space app and worked 60 hands-on-python years for it, "
+                                     "let's meet today!", "timestamp_utc": "2024-04-03T15:10:00Z"}]
+
+
+def test_an_impossible_number_of_years_gets_a_question_not_a_no(db):
+    # the first SMS: no slot is searched, and the reason is the real one (more years than Python has existed), not
+    # "3+ years"
+    llm = fake_llm(AIMessage(content="impossible"))
+    result = SchedulingAdvisor(llm, db).advise("s", SIXTY_YEARS)
+    assert result.status == "implausible" and not result.proposed_slots and len(llm.seen) == 1
+    assert "more years than Python has existed" in result.reason and "Do not decline them" in result.reason
+    # later: asked again on every turn, so "ok, I have only 10 years" is checked again and gets times
+    later = SIXTY_YEARS + [
+        {"speaker": "recruiter", "text": "Python exists since 1991. How many years have you really written Python code?",
+         "timestamp_utc": "2024-04-03T15:11:00Z"},
+        {"speaker": "candidate", "text": "But I have 60 years", "timestamp_utc": "2024-04-03T15:12:00Z"}]
+    advisor = SchedulingAdvisor(fake_llm(AIMessage(content="impossible"), AIMessage(content="yes"), NOON), db)
+    assert advisor.advise("s", later).status == "implausible"
+    later[-1] = {"speaker": "candidate", "text": "Ok I have only 10 years, let's meet tomorrow at 12",
+                 "timestamp_utc": "2024-04-03T15:12:00Z"}
+    assert advisor.advise("s", later).decision == "Sched"
+
+
+COURSE_AND_OWN_CODE = [   # conversation 1 of the bug report, after the recruiter declined
+    {"speaker": "candidate", "text": "Claude runs the Python for me", "timestamp_utc": "2024-04-03T15:10:00Z"},
+    {"speaker": "recruiter", "text": "The role needs hands-on Python development, so we can't schedule an interview.",
+     "timestamp_utc": "2024-04-03T15:11:00Z"},
+    {"speaker": "candidate", "text": "I have taken a python course and I coded some with python myself as well",
+     "timestamp_utc": "2024-04-03T15:12:00Z"},
+    {"speaker": "recruiter", "text": "For how long?", "timestamp_utc": "2024-04-03T15:13:00Z"},
+    {"speaker": "candidate", "text": "2 years", "timestamp_utc": "2024-04-03T15:14:00Z"}]
+
+
+@pytest.mark.parametrize("talked_about_the_job, status", [("yes", "offer"), ("no", "not qualified")])
+def test_python_code_of_their_own_is_never_not_qualified(db, talked_about_the_job, status):
+    # the yes/no question found code of their own, but the long prompt said "not qualified" every time
+    llm = fake_llm(AIMessage(content=talked_about_the_job), call("dont_sched", reason="not qualified"))
+    result = SchedulingAdvisor(llm, db).advise("s", COURSE_AND_OWN_CODE)
+    assert result.status == status and bool(result.proposed_slots) == (status == "offer")
+    assert not result.confirmed
+
+
+def test_after_an_offer_questions_about_experience_do_not_come_back(db):
+    # conversation 1 of the replay: times, then "2 years" got "too early" (one more question), then times again
+    any_time = call("sched", reason="Any time", agreed=False)
+    too_early = call("dont_sched", reason="too early")
+    advisor = SchedulingAdvisor(fake_llm(AIMessage(content="yes"), too_early, any_time, too_early), db)
+    assert advisor.advise("s", COURSE_AND_OWN_CODE).status == "too early"   # before an offer, rule 4 may ask once more
+    assert advisor.advise("s", COURSE_AND_OWN_CODE).status == "offer"
+    result = advisor.advise("s", COURSE_AND_OWN_CODE)
+    assert result.status == "offer" and len(result.proposed_slots) == 3
 
 
 @pytest.mark.parametrize("reason, says", [("too early", "never say that a time is taken"),
                                           ("not qualified", "Do not offer interview times")])
 def test_dont_sched_tells_the_main_agent_what_to_write(db, reason, says):
-    advice, _ = advise(db, call("dont_sched", reason=reason))
+    # talked_about_the_job=False: after a yes about their own Python code, "not qualified" is an offer
+    advice, _ = advise(db, call("dont_sched", reason=reason), talked_about_the_job=False)
     assert advice.status == reason and says in advice.reason and not advice.proposed_slots
+
+
+def test_not_qualified_gives_the_real_reason_and_no_years(db):
+    # with "the job asks for 3+ years" here, 2 years of their own code got "3 years are required" (conversation 1)
+    advice, _ = advise(db, call("dont_sched", reason="not qualified"), talked_about_the_job=False)
+    assert "Python code they wrote themselves" in advice.reason and "3+" not in advice.reason
+    assert "Never give a number of years as the reason" in advice.reason
 
 
 def test_the_model_gets_the_time_of_the_conversation(db):
@@ -275,6 +403,172 @@ def test_the_week_starts_on_sunday():
     assert lines[-1] == "Tuesday 2024-05-07 (in 5 weeks)"
 
 
+def test_sql_server_calendar_searches_a_copy_of_its_rows(monkeypatch):
+    # the rows that calendar_tools.get_slots reads from dbo.Schedule (without SQL Server)
+    from app.scheduling_advisor.scheduling_advisor import SqlServerCalendar
+    rows = [(datetime.strptime(d, "%Y-%m-%d").date(), datetime.strptime(t, "%H:%M").time(), p, a)
+            for d, t, p, a in ScheduleDB.slots("2024-04-01", "2024-05-31").itertuples(index=False)]
+    monkeypatch.setattr("app.tools.calendar_tools.get_slots", lambda first_day: rows)
+    calendar, local = SqlServerCalendar(), ScheduleDB(frame=ScheduleDB.slots("2024-04-01", "2024-05-31"))
+    wish = (NOW_TEXT, ["2024-04-08"], ["15:00"])
+    assert calendar.get_next_three_dates(*wish).equals(local.get_next_three_dates(*wish))
+    assert calendar.free_days(NOW_TEXT, ["2024-04-04", "2024-05-07"]) == local.free_days(NOW_TEXT, ["2024-04-04", "2024-05-07"])
+    local.engine.dispose()
+
+
+class FakeConnection:
+    """pyodbc's connection, as book_slot and release_slot use it: keeps the first word of the SQL it ran."""
+
+    def __init__(self, ran, available=1):
+        self.ran, self.available, self.rowcount = ran, available, 1
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, *params):
+        self.ran.append(sql.split()[0])
+        return self
+
+    def fetchone(self):
+        return (self.available,)
+
+    def commit(self):
+        self.ran.append("COMMIT")
+
+
+def test_a_test_on_a_course_date_never_changes_the_course_data(monkeypatch):
+    # bug 19 of the bug report: a test with a 2024 date in the sidebar booked 2024 rows in dbo.Schedule
+    from app.tools import calendar_tools
+    ran = []
+    monkeypatch.setattr(calendar_tools, "_get_connection", lambda: FakeConnection(ran))
+    course_day, ten = datetime(2024, 4, 4).date(), datetime(2024, 4, 4, 10).time()
+    assert calendar_tools.book_slot(course_day, ten) is True   # free in the course's data
+    calendar_tools.release_slot(course_day, ten)
+    assert ran == ["SELECT"]   # only read: the rows stay as db_Tech.sql made them
+    monkeypatch.setattr(calendar_tools, "_get_connection", lambda: FakeConnection(ran, available=0))
+    assert calendar_tools.book_slot(course_day, ten) is False   # taken in the course's data
+    # a conversation of today books and releases in dbo.Schedule
+    ran.clear()
+    monkeypatch.setattr(calendar_tools, "_get_connection", lambda: FakeConnection(ran))
+    future = datetime.now().date() + timedelta(days=3)
+    assert calendar_tools.book_slot(future, ten) is True
+    calendar_tools.release_slot(future, ten)
+    assert ran == ["UPDATE", "COMMIT", "UPDATE", "COMMIT"]
+
+
+class WaitingLLM(FakeLLM):
+    """FakeLLM whose answers wait until every thread asked: each turn has set its Call before any tool reads it."""
+    barrier: Any = None
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        self.barrier.wait()
+        return super()._generate(messages, stop, run_manager, **kwargs)
+
+
+def test_two_candidates_at_the_same_time_get_their_own_answer(db):
+    # bug 20 of the bug report: turns of different candidates now run side by side (app/main.py). One candidate has not
+    # described their Python work yet ("too early"), the other has (an offer): neither may read the other's turn
+    any_time = call("sched", reason="Any time", agreed=False)
+    advisor = SchedulingAdvisor(WaitingLLM(answers=[any_time, any_time], barrier=threading.Barrier(2, timeout=5)), db)
+    results = {}
+    turns = [threading.Thread(target=lambda talked=talked: results.update(
+        {talked: advisor.propose_slots(COURSE_AND_OWN_CODE, talked_about_the_job=talked).status}))
+        for talked in (False, True)]
+    for turn in turns:
+        turn.start()
+    for turn in turns:
+        turn.join(timeout=10)
+    assert results == {False: "too early", True: "offer"}
+
+
+def test_turns_of_two_candidates_do_not_wait_for_each_other(monkeypatch):
+    # bug 20 of the bug report: one lock for everyone, so a candidate waited for OpenAI's answer to another one. The
+    # turn of "a" waits until the turn of "b" started; with one lock for both it would never start
+    b_started = threading.Event()
+
+    class Agent:
+        exit_advisor = scheduling_advisor = info_advisor = SimpleNamespace(new_turn=lambda session_id: None)
+        histories = {}
+
+        def _get_history(self, session_id):
+            return self.histories.setdefault(session_id, SimpleNamespace(messages=[]))
+
+        def handle_turn(self, session_id, text, timestamp):
+            if session_id == "b":
+                b_started.set()
+            elif not b_started.wait(timeout=5):
+                raise TimeoutError("the turn of b waited for the turn of a")
+            return schemas.AgentDecision(action="continue", reply_text=f"hello {session_id}")
+
+    monkeypatch.setattr(main, "_agent", Agent())
+    monkeypatch.setattr(main, "store", ConversationStore())
+    replies, errors = {}, []
+
+    def send(session_id):
+        try:
+            replies[session_id] = main.handle_message(session_id, "hi", NOW).reply_text
+        except Exception as error:
+            errors.append(error)
+
+    a = threading.Thread(target=send, args=("a",))
+    a.start()
+    time.sleep(0.2)   # "a" holds its lock first
+    b = threading.Thread(target=send, args=("b",))
+    b.start()
+    for turn in (a, b):
+        turn.join(timeout=10)
+    assert errors == [] and replies == {"a": "hello a", "b": "hello b"}
+    assert main.session_lock("a") is main.session_lock("a") is not main.session_lock("b")   # one turn at a time each
+
+
+NO_PYTHON_IN_THE_PROMPTS = """
+import json
+import app.consts as consts
+consts.POSITION_TITLE, consts.MAIN_SKILL = "Go Developer", "Go"   # another position, before the prompts are built
+from app.exit_advisor import exit_advisor
+from app.info_advisor import info_advisor
+from app.main_agent import main_agent
+from app.scheduling_advisor import scheduling_advisor as s
+prompts = {"main": main_agent.SYSTEM_PROMPT, "scheduling": s.PROMPT, "too early": s.TOO_EARLY,
+           "not qualified": s.NOT_QUALIFIED, "implausible": s.IMPLAUSIBLE, "first SMS": s.EXPERIENCE_QUESTION,
+           "later SMS": s.TALKED_ABOUT_THE_JOB_QUESTION, "info": info_advisor.PROMPT, "exit": exit_advisor.INSTRUCTIONS}
+print(json.dumps({"python": [name for name, p in prompts.items() if "Python" in p or "{skill}" in p or "{position}" in p],
+                  "go": [name for name, p in prompts.items() if any(f"{w} Go" in p or f"Go {w}" in p
+                                                                     for w in ("with", "Developer", "code"))]}))
+"""
+
+
+def test_no_prompt_assumes_a_python_job():
+    # the prompts take the position and its main skill from app/consts.py, so with another position none says Python
+    import subprocess
+    root = Path(__file__).resolve().parents[1]
+    run = subprocess.run([sys.executable, "-c", NO_PYTHON_IN_THE_PROMPTS], cwd=root, capture_output=True, text=True,
+                         timeout=300)
+    assert run.returncode == 0, run.stderr
+    found = json.loads(run.stdout.strip().splitlines()[-1])
+    assert found["python"] == []
+    assert set(found["go"]) == {"scheduling", "too early", "not qualified", "implausible", "first SMS", "later SMS",
+                                "info", "exit"}   # the Main Agent's prompt names no position at all
+
+
+def test_slots_text_has_the_year_only_when_it_is_another_year():
+    assert slots_text(["2025-01-02 10:00"], now=datetime(2024, 12, 16)) == "Thursday, January 2, 2025 at 10 AM"
+    assert slots_text(["2024-12-17 10:00"], now=datetime(2024, 12, 16)) == "Tuesday, December 17 at 10 AM"
+
+
+def test_do_what_you_must_is_the_first_time_of_the_offer():
+    # policy question C.6 of the bug report: decided to book, like "you pick"
+    from app.scheduling_advisor.scheduling_advisor import PROMPT
+    assert '"do what you must", which is the first time of the last offer' in PROMPT
+    assert '"I give up, do what you must" is not a stop' in PROMPT
+
+
 def test_slots_text():
     assert slots_text(["2024-04-04 14:00", "2024-04-04 09:00"]) == "Thursday, April 4 at 9 AM or 2 PM"
     assert slots_text(["2024-04-04 12:00", "2024-04-05 09:00"]) == "Thursday, April 4 at 12 PM, or Friday, April 5 at 9 AM"
@@ -302,9 +596,34 @@ def test_pdf_is_read_and_split():
     assert all(len(c) <= 400 for c in chunks)
 
 
+def test_the_company_page_is_embedded_with_the_job_description():
+    # "tell me about the company" got "I don't have details": the PDF says little about it (bug report, conversation 4)
+    chunks = embedding.chunks()
+    pdf = [text for i, text in chunks.items() if i.startswith("chunk_")]
+    company = [text for i, text in chunks.items() if i.startswith("company_")]
+    assert pdf == embedding.SPLITTER.split_text(embedding.read_pdf_text()) and len(company) > 10
+    assert any("founded in Haifa in 2018" in text for text in company)
+    # one name for the company, as in the PDF ("Tech company"), the database and the page title; no other position
+    assert not any("Velunexa" in text for text in chunks.values()) and any(text.startswith("# Tech") for text in company)
+    assert set(embedding.SOURCES.values()) == {embedding.JOB_PDF, embedding.COMPANY_PAGE}
+
+
+def test_a_second_build_updates_the_folder_to_the_files(tmp_path, monkeypatch):
+    # before, a folder with chunks was never updated: it kept the 50 job files an earlier run had put there
+    monkeypatch.setattr(embedding, "chunks", lambda: {"chunk_0": "Strong Python skills", "company_0": "Old name",
+                                                      "jobs_0": "Another position"})
+    store = embedding.build_store(chroma_dir=tmp_path, embeddings=FakeEmbeddings())
+    monkeypatch.setattr(embedding, "chunks", lambda: {"chunk_0": "Strong Python skills", "company_0": "Tech",
+                                                      "company_1": "Founded in Haifa"})
+    embedding.build_store(chroma_dir=tmp_path, embeddings=FakeEmbeddings())
+    stored = store.get(include=["documents"])
+    assert dict(zip(stored["ids"], stored["documents"])) == {"chunk_0": "Strong Python skills", "company_0": "Tech",
+                                                             "company_1": "Founded in Haifa"}
+
+
 def test_collection_uses_cosine_and_returns_closest(tmp_path, monkeypatch):
     chunks = ["We use SQL databases", "Strong Python skills", "Salary is discussed in the interview"]
-    monkeypatch.setattr(embedding, "SPLITTER", SimpleNamespace(split_text=lambda text: chunks))
+    monkeypatch.setattr(embedding, "chunks", lambda: {f"chunk_{i}": text for i, text in enumerate(chunks)})
     store = embedding.build_store(chroma_dir=tmp_path, embeddings=FakeEmbeddings())
     assert store._collection.configuration_json["hnsw"]["space"] == "cosine"
     assert len(store.get()["ids"]) == 3
@@ -352,6 +671,20 @@ def test_info_advisor_answers_when_the_whole_output_is_null():
     result = InfoAdvisor(llm=fake_llm(AIMessage(content="null")), retriever=lambda q, k: []).answer(
         [{"speaker": "candidate", "text": "Hi"}])
     assert (result.decision, result.found, result.answer, result.reply_text) == ("info_not_needed", False, "", "")
+
+
+def test_info_advisor_never_turns_a_candidate_down():
+    # conversation 1 of the bug report: the Info Advisor read "3+ years" in the job description and said no to 2 years;
+    # conversation 3: it asked "would you like to meet?" right after a no
+    from app.info_advisor.info_advisor import PROMPT as INFO_PROMPT
+    assert "never turn them down" in INFO_PROMPT and "not a reason to say no" in INFO_PROMPT
+    assert "never after the recruiter turned them down" in INFO_PROMPT
+    assert '"experience in everything"' in INFO_PROMPT
+
+
+def test_info_advisor_answers_a_general_question_about_the_company():
+    from app.info_advisor.info_advisor import PROMPT as INFO_PROMPT
+    assert '"tell me about your company"' in INFO_PROMPT and "Set found to true" in INFO_PROMPT
 
 
 def test_info_advisor_searches_five_chunks():
@@ -481,14 +814,18 @@ def test_normalize_finds_a_label_only_as_a_whole_word():
 def test_a_failed_turn_leaves_no_trace_in_the_main_agents_history(calendar, monkeypatch):
     # the Main Agent's model answers, then booking the agreed slot fails (SQL Server is off): the turn fails, and the
     # candidate sends the same SMS again
+    # each try: the tool call, the SMS, and what the SMS says about the interview (BOOKING_QUESTION)
     main_llm = fake_llm(call("schedule_appointment", question="Thursday at 10"), AIMessage(content="Booked: Thursday 10"),
-                        call("schedule_appointment", question="Thursday at 10"), AIMessage(content="Booked: Thursday 10"))
+                        AIMessage(content="booked"),
+                        call("schedule_appointment", question="Thursday at 10"), AIMessage(content="Booked: Thursday 10"),
+                        AIMessage(content="booked"))
     monkeypatch.setattr(base_agent_module, "ChatOpenAI", lambda **kwargs: main_llm)
     store = ConversationStore()
     monkeypatch.setattr(main, "store", store)
     agreed = call("sched", reason="", agreed=True, days=["2024-04-04"], hours=["10:00"])
+    # "yes": the candidate described Python work (asked once in the conversation), then the agreed time on each try
     agent = MainAgent(ExitAdvisor(predict=lambda text: "Stay", memory=store),
-                      SchedulingAdvisor(fake_llm(agreed, agreed), calendar, memory=store),
+                      SchedulingAdvisor(fake_llm(AIMessage(content="yes"), agreed, agreed), calendar, memory=store),
                       InfoAdvisor(llm=fake_llm(), retriever=lambda q, k: [], memory=store))
     monkeypatch.setattr(main, "_agent", agent)
     store.add("s", "recruiter", "Could you come on Thursday, April 4 at 10 AM?", datetime(2024, 4, 3, 15, 0))
@@ -506,7 +843,9 @@ def test_a_failed_turn_leaves_no_trace_in_the_main_agents_history(calendar, monk
     assert [t["text"] for t in store.turns("s")] == ["Could you come on Thursday, April 4 at 10 AM?",
                                                      "Thursday at 10 works", "Booked: Thursday 10"]
     # the Main Agent's own chat history: the SMS once, not once per try
-    assert [m.content for m in agent._get_history("s").messages] == ["Thursday at 10 works", "Booked: Thursday 10"]
+    assert [m.content for m in agent._get_history("s").messages] == [
+        "Thursday at 10 works", "Booked: Thursday 10",
+        "[Calendar: the interview of this candidate was booked 2024-04-04 10:00.]"]   # the note once, not once per try
 
 
 def click_during_the_turn():
@@ -534,6 +873,62 @@ def test_the_reply_stays_when_the_user_clicks_during_the_turn(monkeypatch):
     assert not page.exception
     assert [(m["role"], m["content"]) for m in page.session_state["messages"]] == [
         ("user", "Hi"), ("assistant", "How many years of Python?")]
+
+
+def test_an_empty_reply_draws_no_bubble(monkeypatch):
+    # conversation 1 of the bug report: two empty bubbles after "Thanks!"; the input stays open
+    page = open_page(monkeypatch, lambda session_id, text, when: schemas.AgentDecision(action="end", reply_text=""))
+    page.chat_input[0].set_value("Thanks!").run()
+    assert not page.exception and [m.name for m in page.chat_message] == ["user"]
+    assert not page.chat_input[0].disabled
+
+
+def test_a_start_error_shows_the_candidate_no_technical_details(monkeypatch, capsys):
+    # bug 17 of the bug report: the page named OPENAI_API_KEY and the .env file to the candidate
+    def no_key():
+        raise RuntimeError("Incorrect API key provided: sk-abc")
+
+    st.cache_resource.clear()   # an earlier test loaded the agents
+    monkeypatch.setattr(main, "warm_up", no_key)
+    root = Path(__file__).resolve().parents[1]
+    page = AppTest.from_file(str(root / "streamlit_app" / "streamlit_main.py"), default_timeout=30).run()
+    assert [e.value for e in page.error] == ["The chatbot is not available right now. Please try again later."]
+    assert not page.chat_input   # the page stops before the conversation
+    assert "OPENAI_API_KEY" in capsys.readouterr().err   # the details are in the server log
+
+
+def test_a_test_date_says_that_the_calendar_was_not_changed(monkeypatch):
+    # bug 19: a booking on a course date (before today) is not written to dbo.Schedule, and the page says so
+    monkeypatch.setattr(main, "store", ConversationStore())
+
+    def handle_message(session_id, text, when):
+        main.store.booked[session_id] = "2024-04-04 10:00" if text == "10 AM" else f"{datetime.now():%Y-%m-%d} 23:00"
+        return schemas.AgentDecision(action="end", reply_text="ok")
+
+    page = open_page(monkeypatch, handle_message)
+    page.chat_input[0].set_value("10 AM").run()
+    page.chat_input[0].set_value("11 PM").run()
+    assert [s.value for s in page.success] == [
+        "Interview booked: 2024-04-04 10:00 (a test date: the calendar in SQL Server was not changed)",
+        f"Interview booked: {datetime.now():%Y-%m-%d} 23:00"]
+
+
+def test_the_page_shows_a_booking_and_its_cancellation(monkeypatch):
+    monkeypatch.setattr(main, "store", ConversationStore())
+
+    def handle_message(session_id, text, when):   # what the Main Agent does to store.booked
+        if text == "12 PM":
+            main.store.booked[session_id] = "2026-12-10 12:00"
+        else:
+            main.store.booked.pop(session_id, None)
+        return schemas.AgentDecision(action="end", reply_text="ok")
+
+    page = open_page(monkeypatch, handle_message)
+    page.chat_input[0].set_value("12 PM").run()
+    page.chat_input[0].set_value("I will attack someone").run()
+    assert not page.exception
+    assert [s.value for s in page.success] == ["Interview booked: 2026-12-10 12:00"]
+    assert [i.value for i in page.info] == ["Interview cancelled: 2026-12-10 12:00"]
 
 
 def test_a_failed_message_is_dropped_also_when_the_user_clicks_during_the_turn(monkeypatch):

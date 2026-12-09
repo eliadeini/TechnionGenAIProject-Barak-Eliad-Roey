@@ -7,6 +7,8 @@
 
 <p align="center">
   A feature-rich Python project<br>
+  <a href="https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey">GitHub repository</a>
+  ·
   <a href="#demo">View Demo</a>
   ·
   <a href="#demo">Report Bug</a>
@@ -56,7 +58,7 @@
 
 - [x] Main Agent with the three Advisors as tools (`BaseAgent.as_tool`)
 - [x] Scheduling Advisor: function calling (Sched / Don't Sched); the model reads the wish, SQL decides what is free
-- [x] Info Advisor: RAG over the job description PDF (embeddings in Chroma, cosine distance)
+- [x] Info Advisor: RAG over the job description PDF and the company page (embeddings in Chroma, cosine distance)
 - [x] Exit Advisor: Qwen2.5-0.5B-Instruct fine-tuned with SFT (TRL) and LoRA (PEFT), run locally (End / Stay)
 - [x] Booking in the recruiters' calendar (`dbo.Schedule` of db_Tech.sql) by the Main Agent
 - [x] Streamlit chat
@@ -71,7 +73,8 @@
 ### Prerequisites
 
 - Python >= 3.11 (tested on 3.13), pip
-- SQL Server with the `Tech` database of `db_Tech.sql`, and the "ODBC Driver 17 for SQL Server"
+- SQL Server with the `Tech` database of `db_Tech.sql` (the file of appendix C of the assignment, unchanged: the app
+  uses only its `dbo.Schedule` table), and the "ODBC Driver 17 for SQL Server"
 - An OpenAI API key
 - About 3 GB of free memory for the local Exit Advisor model (it downloads Qwen2.5-0.5B-Instruct from Hugging Face on the first run)
 
@@ -99,7 +102,8 @@ TECH_DB_CONNECTION_STRING=DRIVER={ODBC Driver 17 for SQL Server};SERVER=localhos
 
 ## Usage
 
-Once, before the first run: the offline embedding step (the job description PDF into Chroma):
+Before the first run, and after a change to the PDF or the company page: the offline embedding step (the job
+description PDF and `data/company/company.md` into Chroma):
 
 ```bash
 python -m app.embedding.embedding
@@ -115,7 +119,12 @@ The sidebar sets the time of the conversation's first SMS: now by default, or a 
 course's conversations. Every later SMS is that time plus the real time that passed since the first one.
 
 db_Tech.sql holds the days of 2024 only. When the app starts (`warm_up`), it adds to `dbo.Schedule` the days up to
-30 days from today, by the same rules, if they are missing. It only inserts rows; the 2024 rows and every booking stay.
+35 days from today (the days the search covers), by the same rules, if they are missing. It only inserts rows; the
+2024 rows and every booking stay. A conversation dated before today (a test on the course's 2024 days) books only in
+the app's memory: the course's rows in `dbo.Schedule` never change.
+
+The app listens on this computer only (`.streamlit/config.toml`: `server.address = "localhost"`). Several candidates
+can write at the same time: each conversation has its own turn, and they do not wait for each other.
 
 ### Or run the CLI:
 
@@ -173,17 +182,16 @@ app/
 ├── scheduling_advisor/         # the Scheduling Advisor, its prompt, its result and the calendar search
 ├── info_advisor/               # the Info Advisor, its prompt, its result and the search in Chroma
 ├── exit_advisor/               # the Exit Advisor: the local fine-tuned model
-├── embedding/embedding.py      # the offline embedding step: the job description PDF -> Chroma
+├── embedding/embedding.py      # the offline embedding step: the job description PDF and the company page -> Chroma
 ├── fine_tuning/                # fine_tune.py (SFT with TRL + LoRA, and the eval) and its JSONL train / test files
 ├── tools/calendar_tools.py     # the SQL Server calendar: book_slot, release_slot, get_slots
 ├── schemas.py                  # AgentDecision and the Advisors' results
 └── consts.py                   # DEFAULT_MODEL, REASONING_EFFORT
-data/                           # the job description PDF and sms_conversations.json (the course's labelled conversations)
+data/                           # the job description PDF, company/company.md and sms_conversations.json (the course's labelled conversations)
 models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor
 streamlit_app/                  # __init__.py, streamlit_main.py
 tests/test_advisors.py          # the unit tests (pytest)
 tests/test_evals.ipynb          # Accuracy and Confusion Matrix of the whole system on the 20 test points
-NOTES_FOR_THE_AGENTS.md         # review notes on base_agent and main_agent
 ```
 
 Where this differs from the suggested structure of the assignment ("it may vary and be adjusted as needed"):
@@ -206,7 +214,7 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
   agreed to a free slot, the result has `confirmed=True` with `confirmed_date` and `confirmed_time`, and the Main
   Agent books it.
 - **Info Advisor.** Offline, separately from the chatbot, `app/embedding/embedding.py` splits the job description
-  into chunks with LangChain's `RecursiveCharacterTextSplitter` and keeps them in Chroma, which embeds them with
+  and the company page (`data/company/company.md`) into chunks with LangChain's `RecursiveCharacterTextSplitter` and keeps them in Chroma, which embeds them with
   `OpenAIEmbeddings` (`text-embedding-3-small`), outside the repository in `~/.cache/recruiting-chatbot`
   (`CHROMA_DIR` changes it). The Info Advisor's model searches that collection as a tool
   (`search_position_and_company`) and answers only from what it found.
@@ -259,7 +267,7 @@ Distributed under the XXX License. See `LICENSE` for more information.
 ## Contact
 
 **Your Name** - [@yourtmail@gmail.com](yourmail@gmail.com)  
-Project Link: [https://github.com/yourusername/python-project](https://github.com/yourusername/python-project)
+Project Link: [https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey](https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey)
 
 ---
 <br></br>

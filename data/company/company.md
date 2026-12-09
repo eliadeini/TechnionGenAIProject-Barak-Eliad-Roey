@@ -1,8 +1,8 @@
-# Velunexa Works
+# Tech
 
 ## What we do and our products
 
-Velunexa Works builds software that helps industrial operators turn equipment events into dependable operational data. A maintenance team might need to know whether a production line is slowing down, which sensors stopped reporting, or whether yesterday's quality measurements are complete. Our platform brings those signals together, checks them, and makes them available to engineering and operations teams. We sell a software subscription to business customers. We do not manufacture industrial equipment, and our analytics support human decisions rather than directly controlling machinery.
+Tech builds software that helps industrial operators turn equipment events into dependable operational data. A maintenance team might need to know whether a production line is slowing down, which sensors stopped reporting, or whether yesterday's quality measurements are complete. Our platform brings those signals together, checks them, and makes them available to engineering and operations teams. We sell a software subscription to business customers. We do not manufacture industrial equipment, and our analytics support human decisions rather than directly controlling machinery.
 
 Our first product, Signal Loom, receives event streams and batch files from customer systems. It validates schemas, tracks missing records, and produces versioned datasets. Customers can inspect where a measurement came from and which transformation changed it. Our second product, Workbench Atlas, provides dashboards and an API for exploring those datasets. Users can investigate trends, annotate incidents, and share a repeatable analysis with colleagues. Model Dock is an internal platform used by our data science team to prepare training datasets and evaluate experimental predictive models. It is not a public generative AI assistant.
 
@@ -52,7 +52,7 @@ The first recruiter conversation is scheduled by SMS. Interviews start on the ho
 
 ## Candidate SMS FAQ
 
-1. **What does Velunexa Works build?** Industrial data software: Signal Loom for validated ingestion, Workbench Atlas for analysis, and an internal Model Dock platform for machine learning datasets.
+1. **What does Tech build?** Industrial data software: Signal Loom for validated ingestion, Workbench Atlas for analysis, and an internal Model Dock platform for machine learning datasets.
 2. **Where is the Python job based?** Haifa is its primary office. There is also a smaller collaboration office in Tel Aviv.
 3. **Can I work fully remotely?** The Python role follows a hybrid model with three office days and two home days each working week. Fully remote work is not advertised for this role.
 4. **How much Python experience is required?** At least three years as a Python Developer and a strong portfolio of projects.
