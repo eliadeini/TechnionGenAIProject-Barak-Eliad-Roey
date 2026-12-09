@@ -6,6 +6,7 @@ answer directly (for small/basic questions) or call the relevant Advisor
 tool, which routes to that Advisor to do the real work.
 """
 import json
+import re
 from contextvars import ContextVar
 from datetime import datetime
 from typing import Literal
@@ -39,6 +40,24 @@ cancelled: there will be no interview: it is cancelled, refused or not confirmed
 other: anything else: a question, an offer of times, an answer about the job.
 
 SMS: {sms}"""
+
+# "Stop texting me", "wrong number" got "we won't write again", and the conversation stayed open: the Exit Advisor's
+# model said Stay, and it is not trained on such messages (Codex review, bug 4). Asked when the Exit Advisor said Stay
+# or no Advisor was consulted. The last thing the message asks for counts, as in the labels of the Codex conversations
+STOP_QUESTION = """The SMS below is a job candidate's last message to a recruiter. Does it ask to stop the messages or to leave the hiring process, or say that this is the wrong number or the wrong person? Answer with one word: yes or no.
+yes: "stop texting me", "remove me from your list", "unsubscribe", "wrong number", "I'm not the person you're looking for", "I'm not interested any more", "take me out of the process".
+no: anything else: an insult, a question, being busy at the offered times, needing time to think, or a request to stop that ends with a question about the job ("remove me. Actually, what is the salary?").
+
+SMS: {sms}"""
+
+# A candidate who asked to stop gets a goodbye that asks nothing (an SMS that asks keeps a conversation open, below)
+GOODBYE = ("The candidate asked to stop the messages, or this is the wrong number. Write a short, polite goodbye: say "
+           "that you will not write again. Ask nothing.")
+
+
+def asks_a_question(sms):
+    """True if the SMS ends with a question to the candidate ("?" at its end, also before an emoji or a quote)."""
+    return re.search(r"\?\W*$", sms.strip()) is not None
 
 
 def slot_of(result):
@@ -105,7 +124,8 @@ class MainAgent(BaseAgent):
             exit_advisor.as_tool(
                 name=EXIT_TOOL,
                 description="Use to decide whether the conversation with the candidate should end. Always use it "
-                            "when the candidate says they are not interested, took another job, or asks to stop.",
+                            "when the candidate says they are not interested, took another job, asks to stop, or says "
+                            "it is the wrong number.",
                 get_session_id=lambda: self.current_session_id,
             ),
             StructuredTool.from_function(
@@ -152,12 +172,13 @@ class MainAgent(BaseAgent):
         says = self._what_the_sms_says(reply_text) if agreed or held else None
 
         action, note = Action.CONTINUE, None
+        by_the_calendar = stopped = False   # the conversation ends with a booking or a cancellation / a stop
         if says == "cancelled":   # e.g. "I can't confirm this interview given your threat": nothing stays booked
-            action, note = Action.END, self._cancel(session_id)
+            action, note, by_the_calendar = Action.END, self._cancel(session_id), True
         elif agreed and (says == "booked" or agreed == held):
             booked, note = self._book(session_id, scheduling)
             if booked:
-                action = Action.END
+                action, by_the_calendar = Action.END, True
             else:   # taken by someone else since the Advisor checked it: offer the nearest free times instead
                 scheduling = self._ask_scheduling_again(session_id)
                 action = Action.SCHEDULE if scheduling is not None and scheduling.proposed_slots else Action.CONTINUE
@@ -170,9 +191,21 @@ class MainAgent(BaseAgent):
         elif scheduling is not None and scheduling.status in ("not qualified", "wants to stop"):
             # no work of their own with the position's main skill after two questions: the SMS declines politely. "wants to stop": not
             # interested any more, took another job, or asked to stop (bug 18: it stayed open without the Exit Advisor)
-            action = Action.END
+            action, stopped = Action.END, scheduling.status == "wants to stop"
         elif exit_verdict is not None and exit_verdict.should_end:
             action = Action.END
+        elif (exit_verdict is not None or not consulted) and self._asks_to_stop(text):
+            action, stopped, note = Action.END, True, "the candidate asked to stop, or it is the wrong number"
+
+        # An SMS that ends the conversation asks the candidate nothing (Codex review, bug 7). One that asks shows that
+        # the conversation goes on ("I have no calls on Thursday" got an End from the Exit Advisor), so it stays open.
+        # A candidate who asked to stop is not asked anything: the SMS is written again. A booking or a cancellation
+        # ends it as it is
+        if action == Action.END and not by_the_calendar and asks_a_question(reply_text):
+            if stopped:
+                reply_text = self._rewrite(session_id, text, GOODBYE)
+            else:
+                action, note = Action.CONTINUE, "the SMS asks the candidate something, so the conversation goes on"
 
         self._note_the_calendar(session_id, held)
 
@@ -248,6 +281,10 @@ class MainAgent(BaseAgent):
         """booked, cancelled or other: what the SMS tells the candidate about the interview (BOOKING_QUESTION)."""
         answer = self.llm.invoke(BOOKING_QUESTION.format(sms=sms)).content.strip().lower()
         return "booked" if answer.startswith("book") else "cancelled" if answer.startswith("cancel") else "other"
+
+    def _asks_to_stop(self, text):
+        """True if the candidate's message asks to stop the messages or leave, or says it is the wrong number."""
+        return self.llm.invoke(STOP_QUESTION.format(sms=text)).content.strip().lower().startswith("yes")
 
     def _ask_scheduling_again(self, session_id):
         """The slot is no longer free, so the Scheduling Advisor now offers the nearest free ones."""

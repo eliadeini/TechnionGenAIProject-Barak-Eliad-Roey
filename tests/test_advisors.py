@@ -286,14 +286,33 @@ def test_no_times_before_talking_about_the_job(db):
 
 
 def test_after_talking_about_the_job_the_question_is_not_asked_again(db):
-    llm = fake_llm(AIMessage(content="yes"), NOON, NOON)
+    yes = AIMessage(content="yes")   # the experience question, and the check of an agreed time (AGREEMENT_QUESTION)
+    llm = fake_llm(yes, NOON, yes, NOON, yes)
     advisor = SchedulingAdvisor(llm, db)
     assert advisor.advise("s", CURSE_THEN_A_TIME).decision == "Sched"
-    assert advisor.advise("s", CURSE_THEN_A_TIME).decision == "Sched" and len(llm.seen) == 3   # one question only
+    assert advisor.advise("s", CURSE_THEN_A_TIME).decision == "Sched"
+    assert sum("Has the candidate" in str(m[0].content) for m in llm.seen) == 1   # one question only
     # a candidate who booked already described it: no question
     llm = fake_llm(NOON)
     assert SchedulingAdvisor(llm, db).advise("t", CURSE_THEN_A_TIME, booked="2024-04-04 12:00").decision == "Sched"
     assert len(llm.seen) == 1
+
+
+def test_a_time_is_booked_only_if_the_candidate_agreed_to_it_without_a_condition():
+    # Codex review, bugs 3 and 2: "December 32 at 14:20" booked December 5 at 09:20, and "yes, if the job is fully
+    # remote" was booked before anyone answered the condition. Before a new booking, the candidate's words are checked
+    db = ScheduleDB(frame=ScheduleDB.slots("2024-04-01", "2024-04-30").assign(available=1))
+    for answer, status, words in (("yes", "agreed", None), ("condition", "offer", "only on a condition"),
+                                  ("other", "offer", "or their date does not exist")):
+        llm = fake_llm(AIMessage(content="yes"), NOON, AIMessage(content=answer))
+        result = SchedulingAdvisor(llm, db).advise("s", CURSE_THEN_A_TIME)
+        assert result.status == status and result.confirmed == (answer == "yes")
+        assert result.proposed_slots == ["2024-04-04 12:00"]   # the time stays on offer: the Main Agent asks
+        assert words is None or (words in result.reason and "Thursday, April 4 at 12 PM" in result.reason)
+        check = llm.seen[2][0].content
+        assert "book this interview time for the candidate: Thursday 2024-04-04 12:00" in check
+        assert "Wednesday 2024-04-03 15:12" in check and "Candidate: yes let's schedule tomorrow at 12" in check
+    db.engine.dispose()
 
 
 SIXTY_YEARS = [   # conversation 3 of the bug report, on April 3
@@ -314,7 +333,8 @@ def test_an_impossible_number_of_years_gets_a_question_not_a_no(db):
         {"speaker": "recruiter", "text": "Python exists since 1991. How many years have you really written Python code?",
          "timestamp_utc": "2024-04-03T15:11:00Z"},
         {"speaker": "candidate", "text": "But I have 60 years", "timestamp_utc": "2024-04-03T15:12:00Z"}]
-    advisor = SchedulingAdvisor(fake_llm(AIMessage(content="impossible"), AIMessage(content="yes"), NOON), db)
+    advisor = SchedulingAdvisor(fake_llm(AIMessage(content="impossible"), AIMessage(content="yes"), NOON,
+                                         AIMessage(content="yes")), db)
     assert advisor.advise("s", later).status == "implausible"
     later[-1] = {"speaker": "candidate", "text": "Ok I have only 10 years, let's meet tomorrow at 12",
                  "timestamp_utc": "2024-04-03T15:12:00Z"}
@@ -880,9 +900,11 @@ def test_a_failed_turn_leaves_no_trace_in_the_main_agents_history(calendar, monk
     store = ConversationStore()
     monkeypatch.setattr(main, "store", store)
     agreed = call("sched", reason="", agreed=True, days=["2024-04-04"], hours=["10:00"])
-    # "yes": the candidate described Python work (asked once in the conversation), then the agreed time on each try
+    # "yes": the candidate described Python work (asked once in the conversation), then on each try the agreed time
+    # and "yes" to AGREEMENT_QUESTION
+    yes = AIMessage(content="yes")
     agent = MainAgent(ExitAdvisor(predict=lambda text: "Stay", memory=store),
-                      SchedulingAdvisor(fake_llm(AIMessage(content="yes"), agreed, agreed), calendar, memory=store),
+                      SchedulingAdvisor(fake_llm(yes, agreed, yes, agreed, yes), calendar, memory=store),
                       InfoAdvisor(llm=fake_llm(), retriever=lambda q, k: [], memory=store))
     monkeypatch.setattr(main, "_agent", agent)
     store.add("s", "recruiter", "Could you come on Thursday, April 4 at 10 AM?", datetime(2024, 4, 3, 15, 0))

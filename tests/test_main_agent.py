@@ -11,7 +11,8 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import StructuredTool
 
 from app.main_agent import main_agent as main_agent_module
-from app.main_agent.main_agent import EXIT_TOOL, JOB_TOOL, SCHEDULING_TOOL, MainAgent
+from app.main_agent.main_agent import (EXIT_TOOL, GOODBYE, JOB_TOOL, SCHEDULING_TOOL, STOP_QUESTION, MainAgent,
+                                       asks_a_question)
 from app.schemas import Action
 from app.scheduling_advisor.scheduling_advisor import SchedulingAdvisorResult
 
@@ -75,13 +76,16 @@ def calendar(monkeypatch):
 
 
 class FakeModel:
-    """The Main Agent's model outside the agent. A text is BOOKING_QUESTION: it answers `says` (booked, cancelled or
-    other) and keeps the question in `checked`. Messages ask for the SMS again: it answers `reply`, kept in `asked`."""
+    """The Main Agent's model outside the agent. A text is STOP_QUESTION, answered `stop` (yes or no), or
+    BOOKING_QUESTION: it answers `says` (booked, cancelled or other) and keeps the question in `checked`. Messages ask
+    for the SMS again: it answers `reply`, kept in `asked`."""
 
-    def __init__(self, reply="", says="booked"):
-        self.reply, self.says, self.asked, self.checked = reply, says, [], []
+    def __init__(self, reply="", says="booked", stop="no"):
+        self.reply, self.says, self.stop, self.asked, self.checked = reply, says, stop, [], []
 
     def invoke(self, messages):
+        if isinstance(messages, str) and messages.startswith(STOP_QUESTION[:50]):
+            return AIMessage(content=self.stop)
         if isinstance(messages, str):
             self.checked.append(messages)
             return AIMessage(content=self.says)
@@ -135,6 +139,34 @@ def test_a_candidate_who_names_no_job_applies_for_the_default_one(monkeypatch, c
     agent = make_agent(monkeypatch, scheduling=agreed("2024-04-04 10:00"), says="booked")
     decision = play(agent, [SCHEDULING_TOOL])
     assert calendar.positions == ["Python Dev"] and decision.reasoning.startswith("job: Python Dev;")
+
+
+def test_a_closing_sms_that_asks_something_keeps_the_conversation_open(monkeypatch, calendar):
+    # Codex review, bug 7: the Exit Advisor said End to "I have no calls on Thursday", and the SMS asked a question
+    agent = make_agent(monkeypatch, exit_verdict=SimpleNamespace(should_end=True, reply_text="End"), says="other")
+    decision = play(agent, [EXIT_TOOL], output="No problem! Which other day works for you?")
+    assert decision.action == Action.CONTINUE and "asks the candidate something" in decision.reasoning
+    assert play(agent, [EXIT_TOOL], output="Thanks for your time, good luck!").action == Action.END
+    # a booking ends the conversation also with a question in its SMS
+    agent = make_agent(monkeypatch, scheduling=agreed("2024-04-04 10:00"), says="booked")
+    decision = play(agent, [SCHEDULING_TOOL], output="You're confirmed for Thursday at 10 AM. Anything else?")
+    assert decision.action == Action.END and calendar.booked == ["2024-04-04 10:00"]
+    assert asks_a_question("Is that OK? 🙂") and asks_a_question('He asked "why?"') and asks_a_question("מתאים לכם?")
+    assert not asks_a_question("Good luck! 🙂") and not asks_a_question("Any questions? Good luck.")
+
+
+def test_a_candidate_who_asks_to_stop_gets_a_goodbye_that_asks_nothing(monkeypatch, calendar):
+    # Codex review, bug 4: "please stop texting me" got "we won't write again", and the Exit Advisor's Stay kept the
+    # conversation open
+    agent = make_agent(monkeypatch, exit_verdict=SimpleNamespace(should_end=False, reply_text="Stay"), says="other")
+    agent.llm.stop, agent.llm.reply = "yes", "Understood, we won't write again. Good luck!"
+    decision = play(agent, [EXIT_TOOL], output="Sorry about that! Can I help with anything else?")
+    assert decision.action == Action.END and "asked to stop" in decision.reasoning
+    assert decision.reply_text == "Understood, we won't write again. Good luck!"   # written again, without the question
+    assert GOODBYE in agent.llm.asked[0][-1].content
+    assert play(agent, [], output="Sorry for the confusion, we won't write again.").action == Action.END   # no advisor
+    agent.llm.stop = "no"
+    assert play(agent, [EXIT_TOOL], output="Sure, what would you like to know?").action == Action.CONTINUE
 
 
 def test_the_action_comes_from_every_advisor_consulted_not_only_the_first(monkeypatch, calendar):
@@ -269,7 +301,7 @@ def test_wants_to_stop_ends_also_without_the_exit_advisor(monkeypatch, calendar)
 def test_two_candidates_at_the_same_time_keep_their_own_session(monkeypatch, calendar):
     # bug 20 of the bug report: app/main.py no longer runs one turn at a time, so the session of the turn must belong
     # to its thread. Both turns set their session before either reads it
-    agent = make_agent(monkeypatch)
+    agent = make_agent(monkeypatch, says="other")
     both_started = threading.Barrier(2, timeout=5)
 
     def invoke(*args, **kwargs):
