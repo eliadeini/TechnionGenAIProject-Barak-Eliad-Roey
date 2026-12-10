@@ -187,6 +187,24 @@ mistakes are a candidate who declines or asks not to be contacted ("Please remov
 texting me", "I found another job"), which it answers Stay; the synthetic conversations have many more ways of
 declining and accepting. We did not test this by running the notebook with `ADD_SYNTHETIC_ROWS = True`.
 
+**Letting the app use the notebook's model.** By default the notebook does not touch the app (`SAVE_FOR_APP = False`):
+its adapter stays in `~/.cache/recruiting-chatbot/exit_training/notebook_adapter`, and the app keeps the adapter in
+`models/exit_advisor_lora`. To have the app load the notebook's model instead:
+
+1. In the notebook's **Settings** cell, set `SAVE_FOR_APP = True`. To train on the synthetic conversations too, as
+   the app's adapter was, also set `ADD_SYNTHETIC_ROWS = True` (122 rows instead of 24; we estimate the training at
+   70 to 90 minutes on a CPU, not measured in the notebook).
+2. **Run All.** Section 6 copies `adapter_config.json` and `adapter_model.safetensors` to `models/exit_advisor_lora`
+   (`EXIT_ADAPTER_DIR` of `app/exit_advisor/exit_advisor.py`, the folder the Exit Advisor loads), loads it the way
+   the app does and checks that it answers the test points as in section 5. The comparison cell after it then has
+   nothing to compare.
+3. Restart the app (`streamlit run streamlit_app/streamlit_main.py`): it loads the Exit Advisor's model only once
+   per run.
+
+With `ADD_SYNTHETIC_ROWS = False` the app gets the weaker model of the table above. To go back to the team's adapter,
+delete `models/exit_advisor_lora/adapter_model.safetensors` (the next start downloads it again from Hugging Face), or
+in a clone of the repository run `git checkout -- models/exit_advisor_lora`.
+
 ---
 <br></br>
 
