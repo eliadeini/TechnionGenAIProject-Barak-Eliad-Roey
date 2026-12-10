@@ -326,9 +326,9 @@ Qwen2.5-0.5B-Instruct, is under the Apache 2.0 license.
 
 **Team** (GenAI course, final project):
 
-- Eliad Eini
-- Barak Ben-Zvi
-- Roey Eisen
+- Eliad Eini - ID 129179852
+- Barak Ben-Zvi - ID 129179885
+- Roey Eisen - ID 129179706
 
 Project Link: [https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey](https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey)<br>
 Live app: [https://techniongenaiproject-barak-eliad-roey-dhj733do8q2ofawzinau9y.streamlit.app/](https://techniongenaiproject-barak-eliad-roey-dhj733do8q2ofawzinau9y.streamlit.app/)
