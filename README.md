@@ -172,6 +172,21 @@ synthetic rows with `ADD_SYNTHETIC_ROWS = True`), trains with the loss on the an
 the fine-tuned model on the 20 test points, and copies the adapter to `models/exit_advisor_lora`
 (`SAVE_FOR_APP = False` keeps the app's adapter).
 
+**The notebook's model vs the app's adapter.** The notebook's last section runs both on the same points:
+
+| | training data | steps | test points (20) | new messages (5) |
+|---|---|---|---|---|
+| the notebook's model (`ADD_SYNTHETIC_ROWS = False`) | 24 decision points of sms_conversations.json | 60 | 95% | 3 of 5 |
+| the app's adapter (`python -m app.fine_tuning.fine_tune`) | the same 24 points + 98 synthetic conversations (122 rows) | about 310 | 100% | 5 of 5 |
+
+The app's adapter was trained on about five times as many conversations. The 98 synthetic conversations, written by
+the team from templates, are in `data/synthetic_exit_conversations.json` (each one up to a decision point, with its End
+or Stay label; the same rows as in `app/fine_tuning/exit_train.jsonl`). The likely reason for the gap: 24 examples are
+few, and the notebook's training loss drops to almost 0 halfway through, so the model learns them by heart. All its
+mistakes are a candidate who declines or asks not to be contacted ("Please remove me from your list", "Please stop
+texting me", "I found another job"), which it answers Stay; the synthetic conversations have many more ways of
+declining and accepting. We did not test this by running the notebook with `ADD_SYNTHETIC_ROWS = True`.
+
 ---
 <br></br>
 
@@ -225,7 +240,8 @@ app/
 ├── tools/calendar_tools.py     # the calendar (SQL Server, or a SQLite file without it): book_slot, release_slot, get_slots
 ├── schemas.py                  # AgentDecision and the Advisors' results
 └── consts.py                   # DEFAULT_MODEL, REASONING_EFFORT
-data/                           # the job description PDF and sms_conversations.json (the course's labelled conversations)
+data/                           # the job description PDF, sms_conversations.json (the course's labelled conversations)
+                                # and synthetic_exit_conversations.json (the Exit Advisor's 98 synthetic training rows)
 models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor (in the submission ZIP: its config only; see below)
 streamlit_app/                  # __init__.py, streamlit_main.py
 tests/test_advisors.py          # the unit tests (pytest)
@@ -261,7 +277,8 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
   and LoRA (PEFT: `r=16`, `lora_alpha=32`, `lora_dropout=0.05`, `target_modules="all-linear"`; 10 epochs,
   batch size 4, learning rate 2e-4). It answers End or Stay.
   - Data (JSONL, the `messages` format): `app/fine_tuning/exit_train.jsonl` has 122 rows, the decision points of
-    8 conversations of sms_conversations.json and 98 synthetic rows. `exit_test.jsonl` has the 20 decision points
+    8 conversations of sms_conversations.json and 98 synthetic rows (also in `data/synthetic_exit_conversations.json`,
+    in the turns format). `exit_test.jsonl` has the 20 decision points
     of the 7 other conversations, never used in training (the split is by conversation).
   - Only the adapter is saved (`models/exit_advisor_lora`, the A and B matrices). When the advisor loads, it merges
     the adapter into the base model (`merge_and_unload`) and answers through a `text-generation` pipeline, with

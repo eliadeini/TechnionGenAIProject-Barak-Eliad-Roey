@@ -1,0 +1,1858 @@
+{
+  "description": "Synthetic training rows of the Exit Advisor LoRA adapter (models/exit_advisor_lora), written by the team from templates. Each row is a short conversation up to a decision point and the expected answer: End (the recruiter should end the conversation) or Stay. They are the 98 synthetic rows of app/fine_tuning/exit_train.jsonl, which also holds 24 decision points of data/sms_conversations.json. Train only: the test file (exit_test.jsonl) has course conversations only.",
+  "source_file": "app/fine_tuning/exit_train.jsonl",
+  "rows": [
+    {
+      "id": 1,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "This role is not for me, thank you anyway."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 2,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Confirmed, thank you!"
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 3,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Both are taken for me."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 4,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 5,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Yes, I'm interested, when can we talk?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 6,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "STOP"
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 7,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "OK, I'll be there Tuesday at 9."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 8,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Thursday at 9 is perfect, thanks."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 9,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "This role is not for me, thank you anyway."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 10,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I build data pipelines in Python, four years now."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I'll pass, the role is too junior for me."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 11,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I left my previous job two months ago and I'm looking for a new one."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 12,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I build data pipelines in Python, four years now."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Let's go with the second option, 4 PM Tuesday."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 13,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I build data pipelines in Python, four years now."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I'd like to withdraw my application."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 14,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Will I work with machine learning models?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 15,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "The first one is good for me."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 16,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Great, put me down for Friday 1 PM."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 17,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Sounds good. What does the interview look like?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 18,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Unsubscribe me please."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 19,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Seven years, half of them leading a small team."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "I'm busy then, please suggest other times."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 20,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "Both are taken for me."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 21,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Seven years, half of them leading a small team."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Wed 12 PM please, see you there."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 22,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "Yes, 3 PM on Wednesday suits me."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 23,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I build data pipelines in Python, four years now."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 24,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "The first one is good for me."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 25,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 26,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 27,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Sorry, I am on vacation that week. Maybe the one after?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 28,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I build data pipelines in Python, four years now."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "That time is fine with me."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 29,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I asked you before to leave me alone."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 30,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Not those days. Any chance for next week?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 31,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I build data pipelines in Python, four years now."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "I'll pass, the role is too junior for me."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 32,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Unsubscribe me please."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 33,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "How big is the team?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 34,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Wednesday is a problem, I have an exam."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 35,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Who would I report to?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 36,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I build data pipelines in Python, four years now."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 37,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Sunday noon it is."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 38,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am moving abroad next month so I have to drop out."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 39,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "STOP"
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 40,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I also know SQL and MongoDB."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 41,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I can't do Thursday. What else is open?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 42,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Thanks, but I decided to stay at my current job."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 43,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Before we set a time, is the position remote?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 44,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Before we set a time, is the position remote?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 45,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "What is the salary range?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 46,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Do you help with relocation?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 47,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I build data pipelines in Python, four years now."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Let's go with the second option, 4 PM Tuesday."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 48,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Seven years, half of them leading a small team."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Sunday noon it is."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 49,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "None of these hours fit me, anything later in the week?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 50,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 51,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I'd be glad to meet the team."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 52,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Seven years, half of them leading a small team."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 53,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I found a job already, good luck with the search."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 54,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Please delete my number and don't write to me again."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 55,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Wed 12 PM please, see you there."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 56,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Not relevant anymore, sorry."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 57,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Yes, 3 PM on Wednesday suits me."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 58,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Please delete my number and don't write to me again."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 59,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I ended my last project in March."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 60,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Seven years, half of them leading a small team."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Do you help with relocation?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 61,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 62,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Is knowledge of JavaScript required?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 63,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Which frameworks does the team use?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 64,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "Great, put me down for Friday 1 PM."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 65,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Is a degree mandatory?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 66,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I found a job already, good luck with the search."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 67,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I work mornings, do you have an afternoon slot?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 68,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I'd rather come on Sunday at 10 AM."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 69,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I build data pipelines in Python, four years now."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Can we meet on Wednesday at 3 PM?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "That time is fine with me."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 70,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I build data pipelines in Python, four years now."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Confirmed, thank you!"
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 71,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I work mornings, do you have an afternoon slot?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 72,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Seven years, half of them leading a small team."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "I'm busy then, please suggest other times."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 73,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I'd rather come on Sunday at 10 AM."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 74,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Sorry, I am on vacation that week. Maybe the one after?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 75,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "None of these hours fit me, anything later in the week?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 76,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "How big is the team?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 77,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Sure, please send me the available times."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 78,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Seven years, half of them leading a small team."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "OK, I'll be there Tuesday at 9."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 79,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I'd be glad to meet the team."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 80,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "I'd like to withdraw my application."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 81,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Happy to continue the process."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 82,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Seven years, half of them leading a small team."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Wednesday is a problem, I have an exam."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 83,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "I can't do Thursday. What else is open?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 84,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "Could we do Friday at 2 PM instead? I am free then."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 85,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Not relevant anymore, sorry."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 86,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Thanks, but I decided to stay at my current job."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 87,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I accepted another offer last week, so I am out."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 88,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Could we do Friday at 2 PM instead? I am free then."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 89,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Two years with Pandas and a bit of PyTorch."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Is a degree mandatory?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 90,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I stopped working with Java and moved fully to Python."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 91,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am a junior, one year of Django so far."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "Not those days. Any chance for next week?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 92,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Yes, I'm interested, when can we talk?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 93,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hi, thanks for applying for the Python Developer role. Could you tell me about your Python background?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Thursday works, but first tell me what the job includes."
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 94,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Seven years, half of them leading a small team."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "I accepted another offer last week, so I am out."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 95,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Seven years, half of them leading a small team."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "I can offer you Tuesday at 9 AM, Wednesday at 12 PM or Thursday at 5 PM."
+        },
+        {
+          "speaker": "candidate",
+          "text": "Can a student apply?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 96,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Hello, this is the recruiting team at Tech. What have you built with Python so far?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I am moving abroad next month so I have to drop out."
+        }
+      ],
+      "exit_advisor_label": "End"
+    },
+    {
+      "id": 97,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "I automate QA with Python and pytest."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Our team lead is free Thursday at 9 AM or Friday at 1 PM. Which do you prefer?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Which frameworks does the team use?"
+        }
+      ],
+      "exit_advisor_label": "Stay"
+    },
+    {
+      "id": 98,
+      "turns": [
+        {
+          "speaker": "recruiter",
+          "text": "Good morning! We received your CV for the Python opening. How many years have you worked with Python?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "About six years, mostly FastAPI services."
+        },
+        {
+          "speaker": "recruiter",
+          "text": "Would Sunday at 12 PM or Tuesday at 4 PM suit you for an interview?"
+        },
+        {
+          "speaker": "candidate",
+          "text": "Thursday at 9 is perfect, thanks."
+        }
+      ],
+      "exit_advisor_label": "End"
+    }
+  ]
+}
