@@ -74,6 +74,14 @@ def build_store(chroma_dir=CHROMA_DIR, embeddings=None):
     return store
 
 
+def build_store_if_empty(chroma_dir=None, embeddings=None):
+    """On a new server, where nobody ran this step (Streamlit Community Cloud), the app's first start builds the
+    collection (app.main.warm_up). A collection that has chunks stays as it is: run this file to update it."""
+    chroma_dir = chroma_dir or CHROMA_DIR
+    if not open_store(chroma_dir, embeddings).get(limit=1)["ids"]:
+        build_store(chroma_dir, embeddings)
+
+
 if __name__ == "__main__":
     store = build_store()
     print(f"{len(store.get()['ids'])} chunks of the job description PDF, {len(JOBS)} job pages and the company page "

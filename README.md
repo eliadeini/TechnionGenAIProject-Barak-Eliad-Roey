@@ -66,7 +66,8 @@
 - [x] Exit Advisor: Qwen2.5-0.5B-Instruct fine-tuned with SFT (TRL) and LoRA (PEFT), run locally (End / Stay)
 - [x] Booking in the recruiters' calendar (`dbo.Schedule` of db_Tech.sql) by the Main Agent
 - [x] Streamlit chat
-- [ ] Cloud deployment (the calendar is a SQL Server database)
+- [ ] Deployed to Streamlit Community Cloud: ready (without SQL Server the calendar is a SQLite file); the steps are in
+  `RUN_STREAMLIT.md`
 
 ---
 <br></br>
@@ -78,7 +79,8 @@
 
 - Python >= 3.11 (tested on 3.13), pip
 - SQL Server with the `Tech` database of `db_Tech.sql` (the file of appendix C of the assignment, unchanged: the app
-  uses only its `dbo.Schedule` table), and the "ODBC Driver 17 for SQL Server"
+  uses only its `dbo.Schedule` table), and the "ODBC Driver 17 for SQL Server". Without them (not on Windows, or with
+  `CALENDAR_DB`), the same table is a SQLite file built by the rules of `db_Tech.sql`, as on Streamlit Community Cloud
 - An OpenAI API key
 - About 3 GB of free memory for the local Exit Advisor model (it downloads Qwen2.5-0.5B-Instruct from Hugging Face on the first run)
 
@@ -131,6 +133,11 @@ the app's memory: the course's rows in `dbo.Schedule` never change.
 
 The app listens on this computer only (`.streamlit/config.toml`: `server.address = "localhost"`). Several candidates
 can write at the same time: each conversation has its own turn, and they do not wait for each other.
+
+### Or deploy it to Streamlit Community Cloud
+
+The steps, and what changes on the cloud (a SQLite calendar, the documents embedded on the first start, the CPU build
+of torch), are in `RUN_STREAMLIT.md`, section "Deploying to Streamlit Community Cloud".
 
 ### Or run the CLI:
 
@@ -190,7 +197,7 @@ app/
 ├── exit_advisor/               # the Exit Advisor: the local fine-tuned model
 ├── embedding/embedding.py      # the offline embedding step: the job description PDF and the company page -> Chroma
 ├── fine_tuning/                # fine_tune.py (SFT with TRL + LoRA, and the eval) and its JSONL train / test files
-├── tools/calendar_tools.py     # the SQL Server calendar: book_slot, release_slot, get_slots
+├── tools/calendar_tools.py     # the calendar (SQL Server, or a SQLite file without it): book_slot, release_slot, get_slots
 ├── schemas.py                  # AgentDecision and the Advisors' results
 └── consts.py                   # DEFAULT_MODEL, REASONING_EFFORT
 data/                           # the job description PDF, company/company.md and sms_conversations.json (the course's labelled conversations)

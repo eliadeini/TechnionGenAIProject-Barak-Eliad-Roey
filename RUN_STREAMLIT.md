@@ -2,7 +2,8 @@
 
 Instructions for a coding assistant (Claude) helping a teammate run the SMS recruiting chatbot on their own PC.
 Follow the steps in order. Run every command from the **project root** (the folder that has `app/`, `streamlit_app/`
-and `requirements.txt`).
+and `requirements.txt`). To put the app on the web, see
+[Deploying to Streamlit Community Cloud](#deploying-to-streamlit-community-cloud) at the end.
 
 ## Rules for the assistant
 
@@ -48,6 +49,10 @@ TECH_DB_CONNECTION_STRING=DRIVER={ODBC Driver 17 for SQL Server};SERVER=localhos
 Optional keys:
 - `EXIT_DTYPE=bfloat16`: the Exit model uses about 1.6 GB instead of 2.5 GB.
 - `CHROMA_DIR=...`: where the embeddings are kept. The default is `%USERPROFILE%\.cache\recruiting-chatbot\chroma_db`, outside the repository.
+- `CALENDAR_DB=...`: a SQLite file for the calendar instead of SQL Server, as on Streamlit Community Cloud. The first
+  start creates it by the rules of `db_Tech.sql` (`app/tools/calendar_tools.py`). It is the default where there is no
+  `TECH_DB_CONNECTION_STRING` and the computer is not Windows (`~/.cache/recruiting-chatbot/tech.db`). Bookings go to
+  this file, never to SQL Server, so it is also a safe way to try the app with real messages.
 
 ### 3. SQL Server and the `Tech` database (once)
 
@@ -126,4 +131,74 @@ model" for a while: it downloads the base model the first time, extends the cale
 ## Other entry points
 
 - Terminal chat without Streamlit: `python -m app.main`
-- Evaluation notebook (calls OpenAI, about $0.08): `tests/test_evals.ipynb`
+- Evaluation notebook (calls OpenAI, about $0.08): `tests/test_evals.ipynb`. Its section 0 does steps 1, 2 and 5 from
+  inside Jupyter: it creates `.venv`, installs the requirements, registers `.venv` as a Jupyter kernel, checks that
+  `.env` has `OPENAI_API_KEY` and runs the tests. It needs no SQL Server (the notebook has its own calendar).
+
+## Deploying to Streamlit Community Cloud
+
+The assignment's proof of concept runs on [Streamlit Community Cloud](https://share.streamlit.io). A person does the
+steps below in the browser, with a GitHub account that has admin rights on the repository. An assistant cannot.
+
+### What is different on the cloud (already in the code)
+
+- **The calendar is a SQLite file.** The cloud runs Linux: there is no ODBC driver for SQL Server, and it cannot reach
+  a LocalDB. Without `TECH_DB_CONNECTION_STRING`, `app/tools/calendar_tools.py` keeps `dbo.Schedule` in
+  `~/.cache/recruiting-chatbot/tech.db`. The first start creates it by the rules of `db_Tech.sql` (the 2024 slots of its
+  four positions, with the same seed as the tests). Then `warm_up` adds the next 35 days (`SqlServerCalendar.extend`,
+  as on SQL Server), so a conversation of today finds free slots. Booking and releasing work as on SQL Server, a 2024
+  date included. The cloud does not keep files: after a reboot, a new deploy or a wake-up after 12 hours without
+  visitors, the calendar starts again from the same free slots, without the bookings.
+- **The documents are embedded on the first start.** `warm_up` runs the embedding step when the Chroma folder is empty
+  (`build_store_if_empty` in `app/embedding/embedding.py`), with the key from the secrets. It costs less than a cent.
+- **torch is the CPU build.** On Linux, `requirements.txt` installs torch from PyTorch's CPU wheels (for Python 3.12 and
+  3.13). PyPI's Linux torch brings several GB of CUDA libraries.
+- **A new SQLite.** Chroma needs SQLite 3.35 and the calendar search needs 3.38. The cloud's Debian 11 has 3.34, so on
+  Linux `pysqlite3-binary` is installed, and `app/__init__.py` uses it when the system's SQLite is older.
+- **Memory.** The cloud gives an app up to 2.7 GB. With `EXIT_DTYPE=bfloat16` the whole back end (the agents, the
+  calendar, Chroma and the Exit model) used 1.6 GB in a local test. In bfloat16 the Exit model still got 20 of 20 right
+  on `app/fine_tuning/exit_test.jsonl`. In float32 it would be close to the limit.
+
+### Steps
+
+1. **Push the code to GitHub** on the branch you will deploy (`main`, once these changes are merged).
+2. **Sign in** at https://share.streamlit.io with GitHub, and let Streamlit see the repository.
+3. **Create the app.** Click **Create app** (top right), then **Yup, I have an app**, and fill in:
+   - Repository: `eliadeini/TechnionGenAIProject-Barak-Eliad-Roey`
+   - Branch: `main`
+   - Main file path: `streamlit_app/streamlit_main.py`
+   - App URL (optional): a short name, e.g. `tech-recruiting-chatbot`.
+4. **Click Advanced settings:**
+   - Python version: **3.12** or **3.13**. `requirements.txt` has the CPU torch for these two versions only. With another
+     version, the install takes the CUDA torch from PyPI. The default is neither (it was 3.14 in December 2026), so
+     choose it here: the version cannot be changed later without deleting the app and deploying again.
+   - Secrets: paste the lines below, with your key. Do not add `TECH_DB_CONNECTION_STRING`: the cloud cannot reach
+     SQL Server.
+
+     ```toml
+     OPENAI_API_KEY = "sk-..."
+     EXIT_DTYPE = "bfloat16"
+     ```
+
+     Streamlit turns each line into an environment variable before the app starts, as `.env` does locally.
+5. **Click Save, then Deploy.** The first build installs `requirements.txt` and takes several minutes. Then the first
+   visit shows "Loading the agents and the local Exit Advisor model" for a minute or two. During that time the app
+   downloads Qwen2.5-0.5B-Instruct (about 1 GB), creates the calendar and embeds the documents. Later visits are fast.
+6. **Check it.** Write a first SMS, e.g. "Hi, I have 4 years of Python. Can we meet next week?", and accept a time.
+   This is safe on the cloud: the booking goes to the cloud's SQLite file, not to the team's SQL Server. If something
+   fails, the details are in **Manage app** (bottom right of the app) → the logs.
+7. **Mind the key.** Every SMS spends the OpenAI key (a conversation stops at 30 messages, `MAX_MESSAGES`). Share
+   the link only with the people who need it, and set a monthly budget for the key in the OpenAI dashboard.
+
+Every push to the deployed branch updates the app. The candidate's view is the only view on the cloud: Community Cloud
+passes no command-line arguments, so `-- --recruiter` is not available there.
+
+### If the cloud app fails
+
+| Symptom | Cause and fix |
+|---|---|
+| The build log installs `nvidia-...` packages, or takes very long | The Python version is not 3.12 or 3.13: delete the app and deploy again with one of them (Advanced settings). |
+| "This app has gone over its resource limits" | `EXIT_DTYPE = "bfloat16"` is missing in the secrets (app menu → Settings → Secrets), so the Exit model loads in float32. |
+| "The chatbot is not available right now" | The logs (Manage app) have the details. Usually `OPENAI_API_KEY` is missing or wrong in the secrets. |
+| `Your system has an unsupported version of sqlite3` | `pysqlite3-binary` was not installed: the Python version is not 3.12 or 3.13, or the machine is not x86_64. |
+| The logs say the app started, but the page never loads | Not seen yet, but possible: `.streamlit/config.toml` sets `server.address = "localhost"` (bug 23: a local run stays on this computer), and Community Cloud does not override it. If its proxy reaches the app over the network rather than over localhost, delete that line in the deployed branch. A local run then needs `--server.address localhost` to stay private. |

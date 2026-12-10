@@ -4,6 +4,7 @@ import threading
 from datetime import datetime
 
 from app.exit_advisor.exit_advisor import ExitAdvisor   # imports app.advisors_common, which loads .env first
+from app.embedding.embedding import build_store_if_empty
 from app.info_advisor.info_advisor import InfoAdvisor
 from app.jobs import DEFAULT_JOB, JOBS
 from app.main_agent.main_agent import MainAgent
@@ -59,12 +60,14 @@ def build():
 
 
 def warm_up():
-    """Once, before the first SMS: builds the agents, makes sure the SQL Server calendar has the days the search
-    covers (DAYS_AHEAD from today; db_Tech.sql holds 2024 only) and loads the local Exit Advisor model, so the first
-    candidate does not wait."""
+    """Once, before the first SMS: builds the agents, makes sure the calendar (SQL Server, or the SQLite file of
+    app/tools/calendar_tools.py where there is none) has the days the search covers (DAYS_AHEAD from today;
+    db_Tech.sql holds 2024 only), embeds the documents into Chroma if no embedding step ran on this server (Streamlit
+    Community Cloud) and loads the local Exit Advisor model, so the first candidate does not wait."""
     agent = build()
     if isinstance(agent.scheduling_advisor.db, SqlServerCalendar):
         SqlServerCalendar.extend()
+    build_store_if_empty()
     agent.exit_advisor.load_model()
 
 
