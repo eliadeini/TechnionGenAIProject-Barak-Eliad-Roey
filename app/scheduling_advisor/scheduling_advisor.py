@@ -6,6 +6,7 @@ gives the prompts their skill and technologies, and the calendar its position.
 Until the candidate said that they worked with the job's main skill or technologies, one more call comes before it:
 a yes/no question (advise). Its yes decides whether the candidate qualifies: after it, "not qualified" becomes an
 offer of times. What they built is not asked: the interview covers it."""
+import re
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -388,12 +389,13 @@ def day_text(day, now=None):
 
 
 def slots_text(slots, now=None):
-    """['2024-04-04 10:00', '2024-04-04 14:00'] -> 'Thursday, April 4 at 10 AM or 2 PM'. now: the time of the
-    conversation; a slot of another year gets its year ("Tuesday, January 2, 2024" was read as this January)."""
+    """['2024-04-04 10:00', '2024-04-04 14:25'] -> 'Thursday, April 4 at 10 AM or 2:25 PM'. now: the time of the
+    conversation; a slot of another year gets its year ("Tuesday, January 2, 2024" was read as this January).
+    The minutes stay when they are not :00: "%I %p" wrote 14:25 as "2 PM", and the SMS confirmed the wrong time."""
     days = {}
     for slot in sorted(slots):
         d = datetime.strptime(slot, "%Y-%m-%d %H:%M")
-        days.setdefault(day_text(slot, now), []).append(f"{d:%I %p}".lstrip("0"))
+        days.setdefault(day_text(slot, now), []).append(f"{d:%I:%M %p}".lstrip("0").replace(":00 ", " "))
     parts = []
     for day, hours in days.items():
         if len(hours) > 2:
@@ -427,13 +429,26 @@ IMPLAUSIBLE = (
     "existed. This is the only problem: say so politely and ask how many years they have really worked with it. Do not "
     "decline them, and do not offer interview times until they answer.")
 
-# The candidate's experience, in the whole conversation (a first SMS is a conversation of one message)
+# A number of years that no technology of a job could be too new for: 30 or more, in digits or in words, English or
+# Hebrew. The model's "impossible" counts only with one: it said so to ordinary experience ("4 years of Python", "a demo
+# that does prescriptions inventory"), and the candidate got a question instead of times (bug report of 10.12, section 3)
+MANY_YEARS = re.compile(r"\b(?:[3-9]\d|[1-9]\d\d)\b[^.!?\n]{0,30}?(?:years?|yrs?|שנ)"
+                        r"|\b(?:thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b"
+                        r"|שלושים|ארבעים|חמישים|שישים|שבעים|שמונים|תשעים|מאה", re.IGNORECASE)
+
+# The candidate's experience, in the whole conversation (a first SMS is a conversation of one message).
+# The team's policy: this system schedules interviews, it does not screen hard. When in doubt, yes: the recruiters
+# decide at the interview. Work the candidate described in answer to the question about the skill is experience with
+# it, and so is a library or a framework of the skill (bug report of 10.12, section 7, without its stricter half: "a
+# general technology alone" and "only running what others wrote" were no)
 EXPERIENCE_QUESTION = """Has the candidate in the conversation below said that they worked with {skill} or with technologies of the job ({stack})? Answer with one word: yes, no or impossible.
-yes: they worked with {skill} or one of those technologies: at a job, in projects, or for some time, of any length. What they built does not matter.
+yes: they worked with {skill}, with one of the job's technologies, or with a technology that belongs to {skill} or to its field (a library, a framework or a tool of it): at a job, in projects, or for some time, of any length. What they built does not matter.
+Work they did themselves, described in answer to the recruiter's question about {skill}, is work with {skill}: "How have you used {skill}?" "I wrote the validators for our ticket batches".
 "4 years of {skill}", "I worked with {skill} at my last job", "I have experience with {skill}", "Five, mostly backend" (an answer about {skill}),
 "a couple of months, I'm still learning", "I did a course and used it myself too" and then "2 years".
 no: none of them: a time or an interview request alone, a greeting, an insult, a course alone, a claim with no facts ("I am pro",
 "I know everything about {skill}", "I have experience in everything for 20 years"), or work that AI tools did for them.
+When in doubt, yes: if what they said may be work with {skill} or the job's technologies, even a little, unclear or close to it, the answer is yes. The system schedules interviews, and the recruiters decide at the interview.
 impossible: their latest claim is more years with one of them than it has existed, which cannot be true. "60 years of {skill}".
 A correction to a possible number ("ok, I have only 10 years") is yes.
 
@@ -443,8 +458,10 @@ A correction to a possible number ("ok, I have only 10 years") is yes.
 
 # 'agreed' gets a third witness: the candidate's own words. The model said agreed to "December 32 at 14:20" and the
 # calendar had the slot it chose free, so December 5 at 09:20 was booked; and a "yes" with a condition ("if the job is
-# fully remote") was booked before anyone answered it (Codex review, bugs 3 and 2)
-AGREEMENT_QUESTION = """A recruiting chatbot is about to book this interview time for the candidate: {slot}. The time of the conversation: {now}.
+# fully remote") was booked before anyone answered it (Codex review, bugs 3 and 2).
+# A last message that picks a time without an hour ("the second option please", "you pick", "on Friday") gets this
+# question and its one word
+AGREEMENT_PICK_QUESTION = """A recruiting chatbot is about to book this interview time for the candidate: {slot}. The time of the conversation: {now}.
 Does the candidate's last message agree to exactly this day and hour? Answer with one word: yes, condition or other.
 yes: it accepts or asks for this time: by its day and hour ("Thursday at 10 works", "does Monday at 3 PM work?", "tomorrow at 9"), by choosing it from the recruiter's last offer ("the first one", "the earliest"), by a "yes" to the recruiter's question about this one time, or by letting the recruiter choose ("you pick", "any of them", "do what you must"). A question in the same message ("how long is it?") does not change this.
 condition: it agrees only if something is true or happens first, and the conversation has not settled it: "if the job is fully remote", "if you pay for the move", "if I find a replacement", "only if it's a video call".
@@ -454,6 +471,36 @@ other: the day or the hour it names is not this time, or its date does not exist
 {conversation}
 </conversation>"""
 
+# A last message that writes an hour: the model writes the day and hour it accepts, found in <dates>, and the code
+# compares them with the slot. Its one word said "other" to "tomorrow at 9:05", "Wednesday 08:35" and "Friday at 10:10
+# fits after all", which the candidate wrote themselves (bug report of 10.12, section 4). Its date rules are PROMPT's,
+# so the two models read "Tuesday" after an offer of "next Tuesday" as the same day
+AGREEMENT_QUESTION = """A recruiting chatbot is about to book this interview time for the candidate: {slot}. The time of the conversation: {now}.
+Does the candidate's last message agree to exactly this day and hour?
+First write one line: "named: " and the day and hour that the last message accepts, asks for or chooses, as YYYY-MM-DD HH:MM, or "named: none" if it accepts no time (it turns the time down, or names no hour).
+Find the date in <dates>, never calculate it. An answer to an offer: the day that was offered. "Tomorrow": the line of tomorrow. A week day, alone or with "this": the first such day after today. "next" with a week day: that day in the lines of next week. A date after the end of the list is copied from the message, as YYYY-MM-DD, even if it does not exist.
+Then write one more line with one word: yes, condition, no or other.
+yes: it accepts or asks for this time ("Thursday at 10 works", "does Monday at 3 PM work?", "tomorrow at 9"). A question in the same message ("how long is it?") does not change this.
+condition: it agrees only if something is true or happens first, and the conversation has not settled it: "if the job is fully remote", "if you pay for the move", "if I find a replacement", "only if it's a video call".
+no: it turns this time down, or says that the candidate cannot come then ("I can't do Thursday at 9").
+other: the day or the hour it names is not this time, or its date does not exist ("December 32", "February 30", "25:00").
+
+<dates>
+{dates}
+</dates>
+
+<conversation>
+{conversation}
+</conversation>"""
+
+# The last message writes an hour: "9:05", "3 PM", "at 9", "a quarter to two", "noon", "ב-9", "בשעה". An hour in
+# Hebrew words ("בתשע") is not found, and gets AGREEMENT_PICK_QUESTION, as before
+NAMES_AN_HOUR = re.compile(
+    r"\d{1,2}:\d{2}|\b\d{1,2}\s*[ap]\.?m\b|\b(?:at|around|by|from)\s+\d{1,2}\b"
+    r"|\b(?:at|around|quarter to|quarter past|half past)\s+"
+    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
+    r"|\b(?:noon|midday)\b|ב-?\s?\d{1,2}\b|בשעה|בצהריים", re.IGNORECASE)
+
 # What the Main Agent hears when the check says no: the time is still on offer, and nothing is booked
 UNSETTLED_CONDITION = (
     "The candidate agreed to {time} only on a condition that is not settled yet. Do not book or confirm the time: "
@@ -462,6 +509,8 @@ UNSETTLED_CONDITION = (
 NOT_THIS_TIME = (
     "The day or the hour that the candidate wrote is not {time}, or their date does not exist. Do not book or confirm "
     "any time: say what is not clear, and ask which day and hour they meant. You may offer {time}.")
+TURNED_DOWN = (
+    "The candidate cannot come at {time}. Do not book or confirm it: ask which other day and hour suit them.")
 
 
 @dataclass(frozen=True)
@@ -531,23 +580,45 @@ class SchedulingAdvisor(AdvisorAgent):
 
     def check_agreement(self, conversation, result):
         """An agreed time is booked only if the candidate's last message agrees to exactly it, with no condition left
-        open (AGREEMENT_QUESTION). Otherwise it stays an offer, and the Main Agent asks."""
+        open. Otherwise it stays an offer, and the Main Agent asks. A message that writes an hour (NAMES_AN_HOUR): the
+        day and hour the model found for it must be the slot (AGREEMENT_QUESTION); one that picks without an hour gets
+        the model's word (AGREEMENT_PICK_QUESTION)."""
         slot = datetime.strptime(result.proposed_slots[0], "%Y-%m-%d %H:%M")
-        answer = self.llm.invoke(AGREEMENT_QUESTION.format(
-            slot=f"{slot:%A %Y-%m-%d %H:%M}", now=f"{conversation_time(conversation):%A %Y-%m-%d %H:%M}",
-            conversation=format_history(conversation))).content.strip().lower()
-        if answer.startswith("yes"):
+        now = conversation_time(conversation)
+        said = next((turn["text"] for turn in reversed(conversation) if turn["speaker"] != "recruiter"), "")
+        question = {"slot": f"{slot:%A %Y-%m-%d %H:%M}", "now": f"{now:%A %Y-%m-%d %H:%M}",
+                    "conversation": format_history(conversation)}
+        if not NAMES_AN_HOUR.search(said):   # "the second option please", "you pick", "on Friday"
+            word = self.llm.invoke(AGREEMENT_PICK_QUESTION.format(**question)).content.strip().lower()
+        else:
+            answer = self.llm.invoke(AGREEMENT_QUESTION.format(dates=list_dates(now), **question)).content.strip().lower()
+            word = answer.splitlines()[-1].strip(" .*\"'`") if answer else ""
+            named = re.search(r"named:[^\n\d]*(\d{4}-\d{1,2}-\d{1,2})[ t]+(\d{1,2}):(\d{2})", answer)
+            # the code compares the time, not the model's word. Not after "no": the model names the time that the
+            # candidate turned down ("I can't do Thursday at 9"), and it must not become a booking
+            if named and not word.startswith(("condition", "no")):
+                try:
+                    named_at = datetime.strptime(f"{named[1]} {int(named[2]):02}:{named[3]}", "%Y-%m-%d %H:%M")
+                except ValueError:   # a date that does not exist ("December 32")
+                    named_at = None
+                word = "yes" if named_at == slot else "other"
+        if word.startswith("yes"):
             return result
-        reason = UNSETTLED_CONDITION if answer.startswith("condition") else NOT_THIS_TIME
+        reason = UNSETTLED_CONDITION if word.startswith("condition") else TURNED_DOWN if word.startswith("no") \
+            else NOT_THIS_TIME
         return result.model_copy(update={"status": "offer", "confirmed": False, "confirmed_date": None,
                                          "confirmed_time": None, "reason": reason.format(time=result.reply_text)})
 
     def experience_answer(self, conversation, job=DEFAULT_JOB):
         """yes, no or impossible (more years with a technology than it has existed): has the candidate said that they
-        worked with the job's main skill or technologies (EXPERIENCE_QUESTION)?"""
+        worked with the job's main skill or technologies (EXPERIENCE_QUESTION)? "impossible" only if the candidate
+        wrote a number of years of 30 or more (MANY_YEARS); otherwise the model saw a claim of experience: yes."""
         question = fill(EXPERIENCE_QUESTION, job).format(conversation=format_history(conversation))
         answer = self.llm.invoke(question).content.strip().lower()
-        return next((word for word in ("yes", "impossible") if answer.startswith(word)), "no")
+        if answer.startswith("impossible"):
+            said = " ".join(turn["text"] for turn in conversation if turn["speaker"] != "recruiter")
+            return "impossible" if MANY_YEARS.search(said) else "yes"
+        return "yes" if answer.startswith("yes") else "no"
 
     def _build_tools(self):
         """The time of the conversation and the booked slot come from the code: the model cannot change them"""

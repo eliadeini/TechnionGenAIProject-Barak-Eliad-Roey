@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import StructuredTool
 
 from app.main_agent import main_agent as main_agent_module
-from app.main_agent.main_agent import (EXIT_TOOL, GOODBYE, JOB_TOOL, SCHEDULING_TOOL, STOP_QUESTION, MainAgent,
+from app.main_agent.main_agent import (BOOKED, EXIT_TOOL, GOODBYE, JOB_TOOL, SCHEDULING_TOOL, STOP_QUESTION, MainAgent,
                                        asks_a_question)
 from app.schemas import Action
 from app.scheduling_advisor.scheduling_advisor import SchedulingAdvisorResult
@@ -147,12 +147,44 @@ def test_a_closing_sms_that_asks_something_keeps_the_conversation_open(monkeypat
     decision = play(agent, [EXIT_TOOL], output="No problem! Which other day works for you?")
     assert decision.action == Action.CONTINUE and "asks the candidate something" in decision.reasoning
     assert play(agent, [EXIT_TOOL], output="Thanks for your time, good luck!").action == Action.END
-    # a booking ends the conversation also with a question in its SMS
+    # a booking ends the conversation also with a question in its SMS (the SMS is written again: the next test)
     agent = make_agent(monkeypatch, scheduling=agreed("2024-04-04 10:00"), says="booked")
     decision = play(agent, [SCHEDULING_TOOL], output="You're confirmed for Thursday at 10 AM. Anything else?")
     assert decision.action == Action.END and calendar.booked == ["2024-04-04 10:00"]
     assert asks_a_question("Is that OK? 🙂") and asks_a_question('He asked "why?"') and asks_a_question("מתאים לכם?")
     assert not asks_a_question("Good luck! 🙂") and not asks_a_question("Any questions? Good luck.")
+
+
+def test_a_booking_sms_that_asks_something_is_written_again(monkeypatch, calendar):
+    # bug report of 10.12, section 30: "You're confirmed for Friday at 2 PM. Have you worked with Python?" was sent
+    agent = make_agent(monkeypatch, scheduling=agreed("2024-04-04 10:00"), says="booked")
+    agent.llm.reply = "You're confirmed for Thursday, April 4 at 10 AM. See you then!"
+    decision = play(agent, [SCHEDULING_TOOL], output="You're confirmed for Thursday at 10 AM. Have you worked with Python?")
+    assert decision.action == Action.END and calendar.booked == ["2024-04-04 10:00"]
+    assert decision.reply_text == "You're confirmed for Thursday, April 4 at 10 AM. See you then!"
+    assert BOOKED.format(time="Thursday, April 4 at 10 AM") in agent.llm.asked[0][-1].content
+    # a booking SMS that asks nothing is sent as it is
+    agent = make_agent(monkeypatch, scheduling=agreed("2024-04-05 10:00"), says="booked")
+    decision = play(agent, [SCHEDULING_TOOL], output="You're confirmed for Friday at 10 AM. Good luck!")
+    assert decision.reply_text == "You're confirmed for Friday at 10 AM. Good luck!" and agent.llm.asked == []
+
+
+def test_a_refusal_ends_the_conversation_also_when_nothing_is_booked(monkeypatch, calendar):
+    # bug report of 10.12, section 8: hate speech before any booking got "There will be no interview", and the
+    # conversation went on
+    exit_stay = SimpleNamespace(should_end=False, reply_text="Stay")
+    agent = make_agent(monkeypatch, exit_verdict=exit_stay, says="cancelled")
+    decision = play(agent, [EXIT_TOOL], output="There will be no interview. We don't accept threats.")
+    assert decision.action == Action.END and calendar.released == []
+    assert "nothing was booked" in decision.reasoning
+    assert "There will be no interview. We don't accept threats." in agent.llm.checked[0]
+
+
+def test_an_sms_that_asks_is_not_checked_when_nothing_is_booked(monkeypatch, calendar):
+    # with nothing agreed or booked, a question or an offer of times cannot cancel anything: no call to the model
+    agent = make_agent(monkeypatch, exit_verdict=SimpleNamespace(should_end=False, reply_text="Stay"), says="cancelled")
+    assert play(agent, [EXIT_TOOL], output="Have you worked with Python?").action == Action.CONTINUE
+    assert agent.llm.checked == []
 
 
 def test_a_candidate_who_asks_to_stop_gets_a_goodbye_that_asks_nothing(monkeypatch, calendar):
@@ -224,7 +256,8 @@ def test_the_history_records_what_the_turn_did_in_the_calendar(monkeypatch, cale
     assert sum(m.type == "system" for m in agent._get_history("s").messages) == 3
 
 
-def test_the_sms_is_checked_only_when_a_slot_is_agreed_or_booked(monkeypatch, calendar):
+def test_the_sms_of_an_offer_is_not_checked(monkeypatch, calendar):
+    # nothing is agreed or booked, and the SMS offers times: it cannot book or cancel anything
     agent = make_agent(monkeypatch, scheduling=offer("2024-04-04 10:00"), says="cancelled")
     assert play(agent, [SCHEDULING_TOOL]).action == Action.SCHEDULE and agent.llm.checked == []
 
@@ -270,21 +303,21 @@ def test_slot_taken_meanwhile_offers_other_times_written_by_the_model(monkeypatc
 
 
 def test_an_advisor_without_a_result_does_not_stop_the_turn(monkeypatch, calendar):
-    agent = make_agent(monkeypatch, scheduling=None, exit_verdict=None)
+    agent = make_agent(monkeypatch, scheduling=None, exit_verdict=None, says="other")
     assert play(agent, [EXIT_TOOL, SCHEDULING_TOOL]).action == Action.CONTINUE
 
 
 def test_exit_advisor_ends_when_nothing_was_offered(monkeypatch, calendar):
     exit_end = SimpleNamespace(should_end=True, reply_text="End")
     dont = SchedulingAdvisorResult(decision="Don't Sched", status="wants to stop")
-    agent = make_agent(monkeypatch, scheduling=dont, exit_verdict=exit_end)
+    agent = make_agent(monkeypatch, scheduling=dont, exit_verdict=exit_end, says="other")
     assert play(agent, [SCHEDULING_TOOL, EXIT_TOOL]).action == Action.END
 
 
 def test_not_qualified_ends_without_booking(monkeypatch, calendar):
     exit_stay = SimpleNamespace(should_end=False, reply_text="Stay")
     no = SchedulingAdvisorResult(decision="Don't Sched", status="not qualified")
-    agent = make_agent(monkeypatch, scheduling=no, exit_verdict=exit_stay)
+    agent = make_agent(monkeypatch, scheduling=no, exit_verdict=exit_stay, says="other")
     decision = play(agent, [SCHEDULING_TOOL, EXIT_TOOL])
     assert decision.action == Action.END and calendar.booked == []
 
@@ -292,7 +325,7 @@ def test_not_qualified_ends_without_booking(monkeypatch, calendar):
 def test_wants_to_stop_ends_also_without_the_exit_advisor(monkeypatch, calendar):
     # bug 18 of the bug report: "I'm not interested" stayed open when the model consulted only the Scheduling Advisor
     stop = SchedulingAdvisorResult(decision="Don't Sched", status="wants to stop")
-    agent = make_agent(monkeypatch, scheduling=stop)
+    agent = make_agent(monkeypatch, scheduling=stop, says="other")
     assert play(agent, [SCHEDULING_TOOL]).action == Action.END and calendar.booked == []
     exit_tool = next(t for t in agent.tools if t.name == EXIT_TOOL)
     assert "not interested" in exit_tool.description   # and the model is told to consult the Exit Advisor
