@@ -134,7 +134,9 @@ model" for a while: it downloads the base model the first time, extends the cale
 - Terminal chat without Streamlit: `python -m app.main`
 - Evaluation notebook (calls OpenAI, about $0.08): `tests/test_evals.ipynb`. Its section 0 does steps 1, 2 and 5 from
   inside Jupyter: it creates `.venv`, installs the requirements, registers `.venv` as a Jupyter kernel, checks that
-  `.env` has `OPENAI_API_KEY` and runs the tests. It needs no SQL Server (the notebook has its own calendar).
+  `.env` has `OPENAI_API_KEY` and runs the tests. It needs no SQL Server (the notebook has its own calendar). Its cell
+  0d starts the app as the cloud runs it: the calendar in a SQLite file in the temp folder (`CALENDAR_DB`), so test
+  conversations book nothing in SQL Server, and the Exit model in bfloat16.
 
 ## Deploying to Streamlit Community Cloud
 

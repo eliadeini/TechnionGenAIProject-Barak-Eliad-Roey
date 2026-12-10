@@ -166,6 +166,12 @@ Training takes about 70 minutes on a CPU (no GPU needed) and about 4 GB of memor
 the confusion matrix and the mistakes of each model, and saves the confusion matrix images in
 `~/.cache/recruiting-chatbot/exit_training`.
 
+The same training as a notebook: `app/fine_tune_exit_advisor.ipynb` (kernel: `.venv`). It builds the training rows
+from `data/sms_conversations.json` itself (the 24 decision points of the 8 train conversations; the script's 98
+synthetic rows with `ADD_SYNTHETIC_ROWS = True`), trains with the loss on the answer only, compares the base model and
+the fine-tuned model on the 20 test points, and copies the adapter to `models/exit_advisor_lora`
+(`SAVE_FOR_APP = False` keeps the app's adapter).
+
 ---
 <br></br>
 
@@ -215,6 +221,7 @@ app/
 ├── exit_advisor/               # the Exit Advisor: the local fine-tuned model
 ├── embedding/embedding.py      # the embedding step: the job description PDF -> Chroma
 ├── fine_tuning/                # fine_tune.py (SFT with TRL + LoRA, and the eval) and its JSONL train / test files
+├── fine_tune_exit_advisor.ipynb  # the Exit Advisor's training as a notebook, from data/sms_conversations.json
 ├── tools/calendar_tools.py     # the calendar (SQL Server, or a SQLite file without it): book_slot, release_slot, get_slots
 ├── schemas.py                  # AgentDecision and the Advisors' results
 └── consts.py                   # DEFAULT_MODEL, REASONING_EFFORT
