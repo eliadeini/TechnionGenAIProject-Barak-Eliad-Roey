@@ -1,8 +1,7 @@
-"""The offline embedding step, separate from the chatbot: the job description PDF, the page of every job (data/jobs)
-and the company page are split into chunks by LangChain's text splitter and stored in Chroma, which embeds them with
-OpenAI (OpenAIEmbeddings). Every chunk has the code of its job (metadata "job"; "" for the company page), so a search
-covers one job and the company. Run it from the project root before the app, and again after a change to those files
-(it updates the folder):
+"""The embedding step: the job description PDF is split into chunks by LangChain's text splitter and stored in
+Chroma, which embeds them with OpenAI (OpenAIEmbeddings). Every chunk has the code of its job (metadata "job"), so a
+search covers the conversation's job. The app runs it when it starts (app.main.warm_up), and it can run alone from the
+project root (it updates the folder):
     python -m app.embedding.embedding
 The Info Advisor only searches the stored collection (retrieve in app/info_advisor/info_advisor.py)."""
 import os
@@ -14,22 +13,19 @@ from langchain_openai import OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from PyPDF2 import PdfReader
 
-from app.jobs import DEFAULT_CODE, JOBS
+from app.jobs import DEFAULT_CODE
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")   # OPENAI_API_KEY
 
 JOB_PDF = ROOT / "data" / "Python Developer Job Description.pdf"   # the course's job description, of DEFAULT_CODE
-# The PDF says little about the company itself: "tell me about the company" got "I don't have details" (bug report,
-# conversations 4 and 5)
-COMPANY_PAGE = ROOT / "data" / "company" / "company.md"
-# the start of the chunk ids -> (the file, the code of its job). "chunk" and "company": the ids of the first version
-SOURCES = {"chunk": (JOB_PDF, DEFAULT_CODE), "company": (COMPANY_PAGE, ""),
-           **{f"job {code}": (job.file, code) for code, job in JOBS.items()}}
+# the start of the chunk ids -> (the file, the code of its job). The course's PDF is the only source: a store built
+# with the job and company pages of the tests loses their chunks on the next build
+SOURCES = {"chunk": (JOB_PDF, DEFAULT_CODE)}
 # outside the repository
 CHROMA_DIR = Path(os.getenv("CHROMA_DIR", Path.home() / ".cache" / "recruiting-chatbot" / "chroma_db"))
 EMBEDDING_MODEL = "text-embedding-3-small"
-COLLECTION_NAME = "position_and_company"   # the job descriptions and the company page
+COLLECTION_NAME = "position_and_company"   # the name of the first version, which also had a company page
 SPLITTER = RecursiveCharacterTextSplitter(chunk_size=400, chunk_overlap=80)
 
 
@@ -49,8 +45,8 @@ def open_store(chroma_dir=CHROMA_DIR, embeddings=None):
 
 
 def chunks():
-    """id -> (text, metadata) of every chunk: chunk_0, chunk_1... of the job description PDF, company_0... of the
-    company page, "job Sql Dev_0"... of each job's page. metadata: {"job": the job's code, "" for the company page}"""
+    """id -> (text, metadata) of every chunk: chunk_0, chunk_1... of the job description PDF. metadata: {"job": the
+    job's code}"""
     texts = {prefix: (read_pdf_text() if path.suffix == ".pdf" else path.read_text(encoding="utf-8"), code)
              for prefix, (path, code) in SOURCES.items()}
     return {f"{prefix}_{i}": (chunk, {"job": code}) for prefix, (text, code) in texts.items()
@@ -58,9 +54,10 @@ def chunks():
 
 
 def build_store(chroma_dir=CHROMA_DIR, embeddings=None):
-    """The job descriptions and the company page in Chroma, as the files are now. Only what changed is embedded: a
-    chunk that is no longer in the files (or was changed, also in its job) is deleted, and a new or changed chunk is
-    added. Before, a folder that had chunks was never updated, so it kept what an earlier run put there."""
+    """The job description in Chroma, as the files are now. Only what changed is embedded: a chunk that is no longer
+    in the files (or was changed, also in its job) is deleted, and a new or changed chunk is added, so a start with
+    nothing changed makes no OpenAI call. Before, a folder that had chunks was never updated, so it kept what an
+    earlier run put there."""
     store = open_store(chroma_dir, embeddings)
     wanted = chunks()
     stored = store.get(include=["documents", "metadatas"])
@@ -76,5 +73,4 @@ def build_store(chroma_dir=CHROMA_DIR, embeddings=None):
 
 if __name__ == "__main__":
     store = build_store()
-    print(f"{len(store.get()['ids'])} chunks of the job description PDF, {len(JOBS)} job pages and the company page "
-          f"in {CHROMA_DIR}")
+    print(f"{len(store.get()['ids'])} chunks of the job description PDF in {CHROMA_DIR}")

@@ -40,8 +40,8 @@
 
 ## About The Project
 
-> An SMS recruiting chatbot for the company's 50 open jobs (`data/jobs`); a candidate who names no job applies for
-> the course's Python Developer position. A Main Agent talks with the candidate and consults
+> An SMS recruiting chatbot for the course's Python Developer position
+> (`data/Python Developer Job Description.pdf`). A Main Agent talks with the candidate and consults
 > three Advisors as tools: the Scheduling Advisor finds interview slots in the recruiters' SQL calendar, the Info
 > Advisor answers questions about the job and the company (RAG), and the Exit Advisor, a small local
 > fine-tuned model, says whether the conversation should end. When the candidate agrees to a free slot, the Main
@@ -59,14 +59,15 @@
 
 - [x] Main Agent with the three Advisors as tools (`BaseAgent.as_tool`)
 - [x] Scheduling Advisor: function calling (Sched / Don't Sched); the model reads the wish, SQL decides what is free
-- [x] All 50 jobs of `data/jobs`: the candidate names a job (`choose_job`), and the screening asks only whether they
-  worked with that job's main skill or its technologies; what they built is left to the interview
-- [x] Info Advisor: RAG over the job description PDF, the job pages and the company page (embeddings in Chroma,
-  cosine distance, filtered by the conversation's job)
+- [x] Screening by the job's main skill and technologies (`app/jobs.py`, from the job description): the bot asks only
+  whether the candidate worked with them; what they built is left to the interview
+- [x] Info Advisor: RAG over the job description PDF (embeddings in Chroma, cosine distance, filtered by the
+  conversation's job)
 - [x] Exit Advisor: Qwen2.5-0.5B-Instruct fine-tuned with SFT (TRL) and LoRA (PEFT), run locally (End / Stay)
 - [x] Booking in the recruiters' calendar (`dbo.Schedule` of db_Tech.sql) by the Main Agent
 - [x] Streamlit chat
-- [ ] Cloud deployment (the calendar is a SQL Server database)
+- [ ] Deployed to Streamlit Community Cloud: ready (without SQL Server the calendar is a SQLite file); the steps are in
+  `RUN_STREAMLIT.md`
 
 ---
 <br></br>
@@ -78,7 +79,8 @@
 
 - Python >= 3.11 (tested on 3.13), pip
 - SQL Server with the `Tech` database of `db_Tech.sql` (the file of appendix C of the assignment, unchanged: the app
-  uses only its `dbo.Schedule` table), and the "ODBC Driver 17 for SQL Server"
+  uses only its `dbo.Schedule` table), and the "ODBC Driver 17 for SQL Server". Without them (not on Windows, or with
+  `CALENDAR_DB`), the same table is a SQLite file built by the rules of `db_Tech.sql`, as on Streamlit Community Cloud
 - An OpenAI API key
 - About 3 GB of free memory for the local Exit Advisor model (it downloads Qwen2.5-0.5B-Instruct from Hugging Face on the first run)
 
@@ -106,8 +108,8 @@ TECH_DB_CONNECTION_STRING=DRIVER={ODBC Driver 17 for SQL Server};SERVER=localhos
 
 ## Usage
 
-Before the first run, and after a change to the PDF or the company page: the offline embedding step (the job
-description PDF and `data/company/company.md` into Chroma):
+The embedding step puts the job description PDF into Chroma. The app runs it when it starts (it embeds only what
+changed); it can also run alone:
 
 ```bash
 python -m app.embedding.embedding
@@ -131,6 +133,11 @@ the app's memory: the course's rows in `dbo.Schedule` never change.
 
 The app listens on this computer only (`.streamlit/config.toml`: `server.address = "localhost"`). Several candidates
 can write at the same time: each conversation has its own turn, and they do not wait for each other.
+
+### Or deploy it to Streamlit Community Cloud
+
+The steps, and what changes on the cloud (a SQLite calendar, the documents embedded on the first start, the CPU build
+of torch), are in `RUN_STREAMLIT.md`, section "Deploying to Streamlit Community Cloud".
 
 ### Or run the CLI:
 
@@ -188,12 +195,12 @@ app/
 ├── scheduling_advisor/         # the Scheduling Advisor, its prompt, its result and the calendar search
 ├── info_advisor/               # the Info Advisor, its prompt, its result and the search in Chroma
 ├── exit_advisor/               # the Exit Advisor: the local fine-tuned model
-├── embedding/embedding.py      # the offline embedding step: the job description PDF and the company page -> Chroma
+├── embedding/embedding.py      # the embedding step: the job description PDF -> Chroma
 ├── fine_tuning/                # fine_tune.py (SFT with TRL + LoRA, and the eval) and its JSONL train / test files
-├── tools/calendar_tools.py     # the SQL Server calendar: book_slot, release_slot, get_slots
+├── tools/calendar_tools.py     # the calendar (SQL Server, or a SQLite file without it): book_slot, release_slot, get_slots
 ├── schemas.py                  # AgentDecision and the Advisors' results
 └── consts.py                   # DEFAULT_MODEL, REASONING_EFFORT
-data/                           # the job description PDF, company/company.md and sms_conversations.json (the course's labelled conversations)
+data/                           # the job description PDF and sms_conversations.json (the course's labelled conversations)
 models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor
 streamlit_app/                  # __init__.py, streamlit_main.py
 tests/test_advisors.py          # the unit tests (pytest)
@@ -219,8 +226,8 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
   `dbo.Schedule` (the same table `book_slot` writes) and runs the query on a copy in memory. When the candidate
   agreed to a free slot, the result has `confirmed=True` with `confirmed_date` and `confirmed_time`, and the Main
   Agent books it.
-- **Info Advisor.** Offline, separately from the chatbot, `app/embedding/embedding.py` splits the job description
-  and the company page (`data/company/company.md`) into chunks with LangChain's `RecursiveCharacterTextSplitter` and keeps them in Chroma, which embeds them with
+- **Info Advisor.** `app/embedding/embedding.py` (the app runs it when it starts) splits the job description PDF
+  into chunks with LangChain's `RecursiveCharacterTextSplitter` and keeps them in Chroma, which embeds them with
   `OpenAIEmbeddings` (`text-embedding-3-small`), outside the repository in `~/.cache/recruiting-chatbot`
   (`CHROMA_DIR` changes it). The Info Advisor's model searches that collection as a tool
   (`search_position_and_company`) and answers only from what it found.

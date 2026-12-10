@@ -2,6 +2,7 @@
 the Streamlit UI. No API key, no internet, no SQL Server.
 Run:  python -m pytest -q"""
 import json
+import re
 import sys
 import threading
 import time
@@ -31,7 +32,7 @@ from app.exit_advisor import exit_advisor as exit_module
 from app.exit_advisor.exit_advisor import INSTRUCTIONS, ExitAdvisor, normalize, predict
 from app.fine_tuning import fine_tune
 from app.info_advisor.info_advisor import InfoAdvisor, InfoAdvisorResult, retrieve
-from app.jobs import JOBS, fill
+from app.jobs import JOBS, Job, fill
 from app.main import ConversationStore
 from app.main_agent.main_agent import MainAgent
 from app.scheduling_advisor.scheduling_advisor import (NAMES_AN_HOUR, ScheduleDB, SchedulingAdvisor,
@@ -64,6 +65,10 @@ def call(name, **args):
 # ---------- the calendar (SQL) ----------
 NOW = datetime(2024, 4, 3, 15, 12)   # Wednesday
 NOW_TEXT = "2024-04-03 15:12"
+# A job of the tests only: the app has one job, the course's Python Developer (app/jobs.py). The prompts, the search and
+# the calendar follow the conversation's job, and this one checks it
+APPSEC = Job(code="AppSec Eng", title="Application Security Engineer", skill="application security",
+             stack="Python, Semgrep, OWASP ZAP, Git")
 
 
 @pytest.fixture
@@ -285,6 +290,42 @@ def test_no_times_before_talking_about_the_job(db):
     assert "Candidate: fuk u" in llm.seen[0][0].content   # EXPERIENCE_QUESTION reads the whole conversation
 
 
+def test_the_question_about_experience_is_not_sent_twice(db):
+    # a report of 10.12: "Have you worked with Python?", "barely", and the same question again, word for word
+    asked = [{"speaker": "candidate", "text": "אני די גרוע בפייתון", "timestamp_utc": "2024-04-03T15:10:00Z"},
+             {"speaker": "recruiter", "text": "עבדתם עם Python?", "timestamp_utc": "2024-04-03T15:11:00Z"},
+             {"speaker": "candidate", "text": "בקושי", "timestamp_utc": "2024-04-03T15:12:00Z"}]
+    for answer in (call("dont_sched", reason="too early"), NOON):   # PROMPT's too early, or a sched before the work
+        result = SchedulingAdvisor(fake_llm(AIMessage(content="no"), answer), db).advise("s", asked)
+        assert result.status == "too early" and "Do not ask again whether they worked with Python" in result.reason
+        assert "where have they used Python themselves" in result.reason
+        # the candidate asked for times instead, and that question went out again word for word (a replay of 10.12)
+        assert "never send the same SMS again" in result.reason
+        assert "Never ask what they built" in result.reason and "never say that a time is taken" in result.reason
+    # the first SMS: nothing was asked yet
+    first = SchedulingAdvisor(fake_llm(AIMessage(content="no")), db).advise("s", asked[:1])
+    assert first.status == "too early" and "Ask one short question: have they worked with Python?" in first.reason
+    # "barely" in answer to the question is some work with Python: yes, as the team's "When in doubt, yes" says
+    llm = fake_llm(AIMessage(content="yes"))
+    SchedulingAdvisor(llm, db).experience_answer(asked)
+    assert '"a little" or "barely" (an answer to the question about Python)' in llm.seen[0][0].content
+
+
+def test_one_more_question_after_a_yes_is_a_different_question(db):
+    # the real run: the experience question said yes to "barely", PROMPT said "too early" (it may ask once more before
+    # an offer), and the Main Agent asked "Have you worked with Python?" again
+    asked = [{"speaker": "candidate", "text": "אני די גרוע בפייתון", "timestamp_utc": "2024-04-03T15:10:00Z"},
+             {"speaker": "recruiter", "text": "עבדתם עם Python?", "timestamp_utc": "2024-04-03T15:11:00Z"},
+             {"speaker": "candidate", "text": "בקושי", "timestamp_utc": "2024-04-03T15:12:00Z"}]
+    result = SchedulingAdvisor(fake_llm(AIMessage(content="yes"), call("dont_sched", reason="too early")), db).advise(
+        "s", asked)
+    assert result.status == "too early" and "Do not ask again whether they worked with Python" in result.reason
+    # a first SMS that PROMPT finds too early: nothing was asked yet, so TOO_EARLY
+    result = SchedulingAdvisor(fake_llm(AIMessage(content="yes"), call("dont_sched", reason="too early")), db).advise(
+        "s", asked[:1])
+    assert result.status == "too early" and "Ask one short question: have they worked with Python?" in result.reason
+
+
 def test_after_talking_about_the_job_the_question_is_not_asked_again(db):
     yes = AIMessage(content="yes")   # the experience question, and the check of an agreed time (AGREEMENT_QUESTION)
     llm = fake_llm(yes, NOON, yes, NOON, yes)
@@ -365,6 +406,28 @@ def test_a_pick_by_place_is_checked_by_the_word_alone(db):
                  "Wednesday at a quarter to two in the afternoon", "יום חמישי ב-10 מתאים", "בשעה עשר"):
         assert NAMES_AN_HOUR.search(text), text
     assert not NAMES_AN_HOUR.search("I have 2 amazing ideas")
+
+
+TOMORROW_THEN_A_LITTLE = [   # Roey's report of 10.12: the time is in the first SMS, the last one answers about Python
+    {"speaker": "candidate", "text": "שלום, האם אפשר לקבוע ראיון למחר ב-9 בבוקר",
+     "timestamp_utc": "2024-04-03T15:10:00Z"},
+    {"speaker": "recruiter", "text": "עבדתם עם Python?", "timestamp_utc": "2024-04-03T15:11:00Z"},
+    {"speaker": "candidate", "text": "קצת", "timestamp_utc": "2024-04-03T15:12:00Z"}]
+
+
+def test_a_time_asked_for_before_the_experience_question_is_offered_not_called_unclear(calendar):
+    # "a little" names no time, so the check said "other", and the Main Agent heard "say what is not clear": "it is not
+    # clear which date you meant by tomorrow". Now the time the candidate asked for is offered, and nothing is booked
+    nine = call("sched", reason="Asked for tomorrow at 9", agreed=True, days=["2024-04-04"], hours=["09:00"])
+    llm = fake_llm(AIMessage(content="yes"), nine, AIMessage(content="other"))
+    result = SchedulingAdvisor(llm, calendar).advise("s", TOMORROW_THEN_A_LITTLE)
+    assert result.status == "offer" and not result.confirmed and result.proposed_slots == ["2024-04-04 09:00"]
+    assert "Otherwise offer Thursday, April 4 at 9 AM and ask whether to book it" in result.reason
+    assert "Answer with one word" in llm.seen[2][0].content   # no hour in "קצת": the one-word check
+    # a last message that writes an hour keeps NOT_THIS_TIME
+    llm = fake_llm(AIMessage(content="other"))
+    result = SchedulingAdvisor(llm, calendar).check_agreement(answering("Friday at 9"), agreed_on("2024-04-04 09:00"))
+    assert "The day or the hour that the candidate wrote is not" in result.reason
 
 
 SIXTY_YEARS = [   # conversation 3 of the bug report, on April 3
@@ -474,6 +537,39 @@ def test_no_free_slots(db):
     assert SchedulingAdvisor(fake_llm(), db).find_slots(datetime(2024, 12, 31, 18, 0)).status == "no free slots"
 
 
+def few_free_slots(*free):
+    """A calendar of April 2024 whose only free slots are `free` ("YYYY-MM-DD HH:MM")"""
+    frame = ScheduleDB.slots("2024-04-01", "2024-04-30")
+    frame["available"] = [int(f"{d} {t}" in free) for d, t in zip(frame["date"], frame["time"])]
+    return ScheduleDB(frame=frame)
+
+
+def test_today_is_offered_only_when_the_candidate_asks_for_it():
+    # "Friday at 15:30?" got Thursday, the day of the conversation, and "the earliest this week" then got Friday (Roey's
+    # report of 10.12): a search with no wish started tomorrow, and the days around a wish started a week before it.
+    # Now is Wednesday 15:12
+    db = few_free_slots("2024-04-03 16:00", "2024-04-05 15:00", "2024-04-07 12:00")
+    assert search(db, ["2024-04-05"], ["15:30"]) == ["2024-04-05 15:00", "2024-04-07 12:00"]
+    assert db.free_days(NOW_TEXT, ["2024-04-05"]) == ["2024-04-05", "2024-04-07"]
+    assert SchedulingAdvisor(fake_llm(), db).find_slots(NOW).proposed_slots == ["2024-04-05 15:00", "2024-04-07 12:00"]
+    assert search(db, ["2024-04-03"], ["16:00"])[0] == "2024-04-03 16:00"   # "today at 4?"
+    db.engine.dispose()
+
+
+def test_the_earliest_you_have_is_searched_without_an_hour():
+    # "הכי מוקדם שיש" (the earliest there is) got hours=["09:00"], so the time nearest to 9 AM, Sunday at 12, was called
+    # the earliest, and not Friday at 3 PM (Roey's report of 10.12). With no hour the earliest free times come first
+    from app.scheduling_advisor.scheduling_advisor import PROMPT
+    assert ('("as soon as possible", "the earliest you have", "the earliest there is", "the earliest time this week"): '
+            'no hours') in PROMPT
+    assert 'sched(reason="Asks for the earliest free time, on any day", agreed=false)' in PROMPT
+    db = few_free_slots("2024-04-05 15:00", "2024-04-07 12:00")
+    advisor = SchedulingAdvisor(fake_llm(), db)
+    assert advisor.find_slots(NOW).proposed_slots[0] == "2024-04-05 15:00"
+    assert advisor.find_slots(NOW, hours=["09:00"]).proposed_slots[0] == "2024-04-07 12:00"   # what an hour does
+    db.engine.dispose()
+
+
 def test_agreed_slot_is_confirmed_with_its_date_and_time(db):
     advisor = SchedulingAdvisor(fake_llm(), db)
     result = advisor.find_slots(NOW, ["2024-04-04"], ["10:00"], agreed=True)
@@ -518,9 +614,10 @@ def test_sql_server_calendar_searches_a_copy_of_its_rows(monkeypatch):
     local.engine.dispose()
 
 
-def test_the_scheduling_advisor_screens_and_searches_for_the_conversations_job():
+def test_the_scheduling_advisor_screens_and_searches_for_the_conversations_job(monkeypatch):
     # an Application Security Engineer candidate was asked about Python, and "5 years of Semgrep and OWASP ZAP" was not
     # enough: now the job's skill and technologies are in the prompts, and its own slots are searched
+    monkeypatch.setitem(JOBS, APPSEC.code, APPSEC)
     db = ScheduleDB(frame=ScheduleDB.slots("2024-04-01", "2024-05-31", positions=["AppSec Eng"]).assign(available=1))
     store = ConversationStore()
     store.jobs["s"] = "AppSec Eng"
@@ -535,11 +632,12 @@ def test_the_scheduling_advisor_screens_and_searches_for_the_conversations_job()
     assert "The candidate applies for the Application Security Engineer position" in prompt
     # the calendar has slots for this job only: the default job finds none
     assert advisor.find_slots(NOW).status == "no free slots"
-    assert advisor.find_slots(NOW, job=JOBS["AppSec Eng"]).status == "offer"
+    assert advisor.find_slots(NOW, job=APPSEC).status == "offer"
 
 
 def test_extend_adds_the_days_ahead_for_every_job(monkeypatch):
-    # db_Tech.sql has slots for four jobs; the app adds the days ahead for all 50, after each job's own last day
+    # db_Tech.sql has slots for four jobs; the app adds the days ahead for its jobs, after each job's own last day, and
+    # from today for a job with no slots (AppSec Eng, a job of the tests)
     from app.scheduling_advisor.scheduling_advisor import SqlServerCalendar
     from app.tools import calendar_tools
     today = datetime.now().date()
@@ -547,16 +645,18 @@ def test_extend_adds_the_days_ahead_for_every_job(monkeypatch):
     added = []
     monkeypatch.setattr(calendar_tools, "last_dates", lambda: {p: today + timedelta(days=10) for p in course})
     monkeypatch.setattr(calendar_tools, "add_slots", lambda rows: added.extend(rows) or len(rows))
-    assert SqlServerCalendar.extend(days_ahead=35) == len(added) > 0
+    assert SqlServerCalendar.extend(days_ahead=35, positions=("Python Dev", "AppSec Eng")) == len(added) > 0
     first = {}
     for day, _, position, _ in added:
         first[position] = min(first.get(position, day), day)
-    assert set(first) == set(JOBS)
-    assert all(first[p] > today + timedelta(days=10) for p in course)   # after the rows they already have
+    assert set(first) == {"Python Dev", "AppSec Eng"}
+    assert first["Python Dev"] > today + timedelta(days=10)   # after the rows it already has
     assert first["AppSec Eng"] <= today + timedelta(days=2)   # from today (the first open day)
     assert max(day for day, *_ in added) <= today + timedelta(days=35)
     added.clear()
-    monkeypatch.setattr(calendar_tools, "last_dates", lambda: {p: today + timedelta(days=35) for p in JOBS})
+    assert SqlServerCalendar.extend(days_ahead=35) > 0 and {row[2] for row in added} == {"Python Dev"}   # the app's job
+    added.clear()
+    monkeypatch.setattr(calendar_tools, "last_dates", lambda: {p: today + timedelta(days=35) for p in course})
     assert SqlServerCalendar.extend(days_ahead=35) == 0 and added == []   # nothing missing: nothing written
 
 
@@ -681,8 +781,7 @@ def test_no_prompt_assumes_a_python_job():
                "not qualified": s.NOT_QUALIFIED, "implausible": s.IMPLAUSIBLE, "experience": s.EXPERIENCE_QUESTION,
                "info": info_advisor.PROMPT}
     assert [name for name, p in prompts.items() if "Python" in p] == []
-    go = JOBS["Backend Go"]
-    assert "Python" not in go.stack
+    go = Job(code="Backend Go", title="Backend Go Engineer", skill="Go", stack="Go, gRPC, PostgreSQL, Docker")
     assert [name for name, p in prompts.items() if "Python" in fill(p, go)] == []
     assert [name for name, p in prompts.items() if "{skill}" in p and "with Go" not in fill(p, go)] == []
     assert "{job}" in main_agent.SYSTEM_PROMPT   # the Main Agent gets the conversation's job on every turn
@@ -733,20 +832,17 @@ def test_pdf_is_read_and_split():
     assert all(len(c) <= 400 for c in chunks)
 
 
-def test_every_job_and_the_company_page_are_embedded_with_their_job():
-    # "tell me about the company" got "I don't have details": the PDF says little about it (bug report, conversation 4).
-    # Every job's page has its code, so a search covers the conversation's job and the company only
+def test_the_job_and_the_documents_come_from_the_course_files_only():
+    # the 50 job pages and the company page were data for tests, and are gone: the app has the course's job, and the
+    # Info Advisor reads its PDF only
     chunks = embedding.chunks()
-    pdf = [text for i, (text, meta) in chunks.items() if i.startswith("chunk_") and meta == {"job": "Python Dev"}]
-    company = [text for i, (text, meta) in chunks.items() if i.startswith("company_") and meta == {"job": ""}]
-    assert pdf == embedding.SPLITTER.split_text(embedding.read_pdf_text()) and len(company) > 10
-    assert any("founded in Haifa in 2018" in text for text in company)
-    assert {meta["job"] for _, meta in chunks.values()} == set(JOBS) | {""}   # all 50 jobs
-    appsec = [text for i, (text, meta) in chunks.items() if meta == {"job": "AppSec Eng"}]
-    assert appsec and all(i.startswith("job AppSec Eng_") for i, (_, meta) in chunks.items() if meta["job"] == "AppSec Eng")
-    assert any("Semgrep" in text for text in appsec)
-    # one name for the company, as in the PDF ("Tech company"), the database and the page title
-    assert not any("Velunexa" in text for text, _ in chunks.values()) and any(text.startswith("# Tech") for text in company)
+    assert list(chunks) == [f"chunk_{i}" for i in range(len(chunks))]
+    assert [text for text, _ in chunks.values()] == embedding.SPLITTER.split_text(embedding.read_pdf_text())
+    assert {meta["job"] for _, meta in chunks.values()} == {"Python Dev"} and list(JOBS) == ["Python Dev"]
+    # every technology of the job is in the PDF ("sci -kit-learn" in its text is scikit-learn)
+    def plain(text):
+        return re.sub(r"[\s-]", "", text.lower())
+    assert [t for t in JOBS["Python Dev"].stack.split(", ") if plain(t) not in plain(embedding.read_pdf_text())] == []
 
 
 def test_a_second_build_updates_the_folder_to_the_files(tmp_path, monkeypatch):
@@ -808,7 +904,7 @@ def test_answer_calls_the_search_tool():
     assert result.decision == "info_needed" and result.found
     assert result.reply_text.startswith("Yes, SQL")
     assert queries == [("SQL", "Python Dev")]   # the conversation's job: by default the course's Python Developer
-    advisor.answer([{"speaker": "candidate", "text": "Do I need SQL?"}], job=JOBS["AppSec Eng"])
+    advisor.answer([{"speaker": "candidate", "text": "Do I need SQL?"}], job=APPSEC)
     assert queries[-1] == ("SQL", "AppSec Eng")
 
 
