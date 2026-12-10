@@ -153,10 +153,16 @@ for message in st.session_state.messages:
             show_decision(message["decision"])
 
 at_limit = len(st.session_state.messages) >= MAX_MESSAGES
+# The last reply ended the conversation (end), and the candidate has no booked interview: the input closes (bug report
+# of 10.12, section 5). With a booked interview it stays open, so the candidate can move or cancel it
+ended = bool(st.session_state.messages) and not store.booked.get(st.session_state.session_id) and \
+    (st.session_state.messages[-1].get("decision") or {}).get("action") == "end"
 if at_limit:
     st.info(f"This conversation has reached its limit of {MAX_MESSAGES} messages."
             + (" Press New conversation to start again." if RECRUITER_VIEW else ""))
-if user_text := st.chat_input("Type an SMS...", max_chars=500, disabled=at_limit):
+elif ended:
+    st.info("This conversation has ended." + (" Press New conversation to start again." if RECRUITER_VIEW else ""))
+if user_text := st.chat_input("Type an SMS...", max_chars=500, disabled=at_limit or ended):
     st.session_state.messages.append({"role": "user", "content": user_text})
     if len(st.session_state.messages) == 1:   # the first SMS: now, or in the recruiters' view the time in the sidebar
         when = datetime.combine(day, hour) if RECRUITER_VIEW else start
