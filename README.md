@@ -3,17 +3,18 @@
   <img src="https://upload.wikimedia.org/wikipedia/commons/c/c3/Python-logo-notext.svg" alt="Logo" width="120" height="120">
 </p>
 
-<h1 align="center">My Python Project</h1>
+<h1 align="center">Recruiting Chatbot: a Multi-Agent System for a Python Developer Position</h1>
 
 <p align="center">
-  A feature-rich Python project<br>
+  An SMS chatbot that screens job candidates, answers their questions and books an interview with a recruiter<br>
+  GenAI course, final project<br>
   <a href="https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey">GitHub repository</a>
   ·
-  <a href="#demo">View Demo</a>
+  <a href="https://techniongenaiproject-barak-eliad-roey-dhj733do8q2ofawzinau9y.streamlit.app/">Live demo (Streamlit Community Cloud)</a>
   ·
-  <a href="#demo">Report Bug</a>
+  <a href="https://huggingface.co/SanityForFree/exit-advisor-qwen2.5-0.5b-lora">Exit Advisor model (Hugging Face)</a>
   ·
-  <a href="#demo">Request Feature</a>
+  <a href="https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey/issues">Report Bug</a>
 </p>
 
 ---
@@ -43,7 +44,7 @@
 > An SMS recruiting chatbot for the course's Python Developer position
 > (`data/Python Developer Job Description.pdf`). A Main Agent talks with the candidate and consults
 > three Advisors as tools: the Scheduling Advisor finds interview slots in the recruiters' SQL calendar, the Info
-> Advisor answers questions about the job and the company (RAG), and the Exit Advisor, a small local
+> Advisor answers questions about the job from its description (RAG), and the Exit Advisor, a small local
 > fine-tuned model, says whether the conversation should end. When the candidate agrees to a free slot, the Main
 > Agent books it in that job's calendar.<br>
 
@@ -66,8 +67,8 @@
 - [x] Exit Advisor: Qwen2.5-0.5B-Instruct fine-tuned with SFT (TRL) and LoRA (PEFT), run locally (End / Stay)
 - [x] Booking in the recruiters' calendar (`dbo.Schedule` of db_Tech.sql) by the Main Agent
 - [x] Streamlit chat
-- [ ] Deployed to Streamlit Community Cloud: ready (without SQL Server the calendar is a SQLite file); the steps are in
-  `RUN_STREAMLIT.md`
+- [x] Deployed to Streamlit Community Cloud: [the live app](https://techniongenaiproject-barak-eliad-roey-dhj733do8q2ofawzinau9y.streamlit.app/) (without SQL Server the calendar is a SQLite
+  file); the steps are in `RUN_STREAMLIT.md`
 
 ---
 <br></br>
@@ -108,6 +109,27 @@ TECH_DB_CONNECTION_STRING=DRIVER={ODBC Driver 17 for SQL Server};SERVER=localhos
 
 ## Usage
 
+**All the setup in one notebook.** `setup_project.ipynb` (in the project root) prepares and checks everything the
+app needs: the packages, the OpenAI key (it asks for it once and saves it in `.env`), the calendar, the calendar days
+after 2024, the embedding step, the Exit Advisor (the base model, the committed LoRA adapter and its eval; retraining
+is off by default), the tests and one SMS through the chatbot. The calendar is SQL Server and the `Tech` database when
+there is one (found by itself; created from `db_Tech.sql` only if it does not exist, and an existing one is never
+dropped); without SQL Server it is a SQLite file with the same table, built by the rules of `db_Tech.sql`, and the
+notebook saves its path in `.env` as `CALENDAR_DB`, so the app uses it. Open the notebook in the project folder with
+any Python 3.11+ Jupyter kernel (JupyterLab, or VS Code with its Jupyter extension) and **Run All Cells**. Its step 0
+creates `.venv` in the project folder, installs `requirements.txt` into it and registers it as the Jupyter kernel
+"Python (.venv) recruiting chatbot", which the rest of the run uses. Or make the environment yourself first:
+
+```bash
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\jupyter-lab setup_project.ipynb
+```
+
+Every step prints `OK` or what to fix, and the last cell lists what is left. It takes about 2-10 minutes (2.1 measured
+on 10.12.2026 on a fresh copy of the repository, with the packages and the base model already downloaded) and costs
+well under $0.01 in OpenAI calls. The commands below do the same steps by hand.
+
 The embedding step puts the job description PDF into Chroma. The app runs it when it starts (it embeds only what
 changed); it can also run alone:
 
@@ -136,7 +158,7 @@ can write at the same time: each conversation has its own turn, and they do not 
 
 ### Or deploy it to Streamlit Community Cloud
 
-The steps, and what changes on the cloud (a SQLite calendar, the documents embedded on the first start, the CPU build
+The team's deployment: [https://techniongenaiproject-barak-eliad-roey-dhj733do8q2ofawzinau9y.streamlit.app/](https://techniongenaiproject-barak-eliad-roey-dhj733do8q2ofawzinau9y.streamlit.app/). The steps, and what changes on the cloud (a SQLite calendar, the documents embedded on the first start, the CPU build
 of torch), are in `RUN_STREAMLIT.md`, section "Deploying to Streamlit Community Cloud".
 
 ### Or run the CLI:
@@ -164,6 +186,23 @@ python -m app.fine_tuning.fine_tune eval     # the eval only: the base model vs 
 Training takes about 70 minutes on a CPU (no GPU needed) and about 4 GB of memory. The eval prints the accuracy,
 the confusion matrix and the mistakes of each model, and saves the confusion matrix images in
 `~/.cache/recruiting-chatbot/exit_training`.
+
+---
+<br></br>
+
+
+## Screenshots
+
+**The chat on Streamlit Community Cloud** ([the live app](https://techniongenaiproject-barak-eliad-roey-dhj733do8q2ofawzinau9y.streamlit.app/), 10.12.2026). The candidate asks about the job; the
+bot answers from the job description and asks whether they worked with Python; after the answer it offers interview
+times from the calendar.
+
+![The recruiting chatbot in the Streamlit app](docs/screenshots/chat.png)
+
+**The evaluation (`tests/test_evals.ipynb`).** The whole system's action against the recruiters' labels on the 20 test
+points, in 3 runs (rows: the recruiter's label, columns: the system's action).
+
+![Confusion matrices of the whole system on the 20 test points](docs/screenshots/confusion_matrix.png)
 
 ---
 <br></br>
@@ -203,8 +242,10 @@ app/
 data/                           # the job description PDF and sms_conversations.json (the course's labelled conversations)
 models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor
 streamlit_app/                  # __init__.py, streamlit_main.py
+setup_project.ipynb             # prepares and checks everything the app needs (see Usage)
 tests/test_advisors.py          # the unit tests (pytest)
 tests/test_evals.ipynb          # Accuracy and Confusion Matrix of the whole system on the 20 test points
+docs/screenshots/               # the images of the Screenshots section
 ```
 
 Where this differs from the suggested structure of the assignment ("it may vary and be adjusted as needed"):
@@ -254,6 +295,7 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
 - [x] The evaluation notebook (Accuracy, Confusion Matrix) on this version of the Main Agent
 - [x] The Main Agent: reasoning_effort, LangChain 1.x imports, the action from every Advisor consulted, booking and rescheduling
 - [x] Re-run tests/test_evals.ipynb on the fixed Main Agent
+- [x] One notebook that prepares and checks everything the app needs (`setup_project.ipynb`)
 
 
 ---
@@ -262,7 +304,8 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
 
 ## Contributing
 
-Contributions are **welcome**! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+A course project of a team of three. Changes were made on branches and merged into `main` through pull requests.
+Bugs and questions: the repository's [issues](https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey/issues).
 
 ---
 <br></br>
@@ -271,7 +314,9 @@ Contributions are **welcome**! Please read [CONTRIBUTING.md](CONTRIBUTING.md) fo
 
 ## License
 
-Distributed under the XXX License. See `LICENSE` for more information.
+No open-source license: this is a course project, and there is no `LICENSE` file. The course's files (the job
+description, `db_Tech.sql` and `sms_conversations.json`) belong to the course. The Exit Advisor's base model,
+Qwen2.5-0.5B-Instruct, is under the Apache 2.0 license.
 
 ---
 <br></br>
@@ -279,8 +324,14 @@ Distributed under the XXX License. See `LICENSE` for more information.
 
 ## Contact
 
-**Your Name** - [@yourtmail@gmail.com](yourmail@gmail.com)  
-Project Link: [https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey](https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey)
+**Team** (GenAI course, final project):
+
+- Eliad Eini - ID 129179852
+- Barak Ben-Zvi - ID 129179885
+- Roey Eisen - ID 129179706
+
+Project Link: [https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey](https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roey)<br>
+Live app: [https://techniongenaiproject-barak-eliad-roey-dhj733do8q2ofawzinau9y.streamlit.app/](https://techniongenaiproject-barak-eliad-roey-dhj733do8q2ofawzinau9y.streamlit.app/)
 
 ---
 <br></br>
@@ -288,9 +339,16 @@ Project Link: [https://github.com/eliadeini/TechnionGenAIProject-Barak-Eliad-Roe
 
 ## Acknowledgments
 
-- [Python](https://www.python.org/)
-- [Pandas](https://pandas.pydata.org/)
-- [OpenAI API](https://platform.openai.com/docs/overview)
-
+- The GenAI course: the assignment, the Python Developer job description, `db_Tech.sql` and the labelled
+  conversations of `sms_conversations.json`
+- [LangChain](https://www.langchain.com/) and the [OpenAI API](https://platform.openai.com/docs/overview): the agents
+  and the embeddings
+- [Chroma](https://www.trychroma.com/): the vector store of the Info Advisor
+- [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct), and Hugging Face
+  [Transformers](https://github.com/huggingface/transformers), [TRL](https://github.com/huggingface/trl) and
+  [PEFT](https://github.com/huggingface/peft): the Exit Advisor and its fine-tuning
+- [Streamlit](https://streamlit.io/): the chat
+- [Python](https://www.python.org/), [Pandas](https://pandas.pydata.org/), [scikit-learn](https://scikit-learn.org/)
+  and [Matplotlib](https://matplotlib.org/): the evaluation
 
 ---
