@@ -83,7 +83,7 @@
   uses only its `dbo.Schedule` table), and the "ODBC Driver 17 for SQL Server". Without them (not on Windows, or with
   `CALENDAR_DB`), the same table is a SQLite file built by the rules of `db_Tech.sql`, as on Streamlit Community Cloud
 - An OpenAI API key
-- About 3 GB of free memory for the local Exit Advisor model (it downloads Qwen2.5-0.5B-Instruct from Hugging Face on the first run)
+- About 3 GB of free memory for the local Exit Advisor model (it downloads Qwen2.5-0.5B-Instruct from Hugging Face on the first run, and, from the submission ZIP, the weights of our LoRA adapter too: see "How the Advisors work", Exit Advisor)
 
 ### Installation
 
@@ -172,6 +172,39 @@ synthetic rows with `ADD_SYNTHETIC_ROWS = True`), trains with the loss on the an
 the fine-tuned model on the 20 test points, and copies the adapter to `models/exit_advisor_lora`
 (`SAVE_FOR_APP = False` keeps the app's adapter).
 
+**The notebook's model vs the app's adapter.** The notebook's last section runs both on the same points:
+
+| | training data | steps | test points (20) | new messages (5) |
+|---|---|---|---|---|
+| the notebook's model (`ADD_SYNTHETIC_ROWS = False`) | 24 decision points of sms_conversations.json | 60 | 95% | 3 of 5 |
+| the app's adapter (`python -m app.fine_tuning.fine_tune`) | the same 24 points + 98 synthetic conversations (122 rows) | about 310 | 100% | 5 of 5 |
+
+The app's adapter was trained on about five times as many conversations. The 98 synthetic conversations, written by
+the team from templates, are in `data/synthetic_exit_conversations.json` (each one up to a decision point, with its End
+or Stay label; the same rows as in `app/fine_tuning/exit_train.jsonl`). The likely reason for the gap: 24 examples are
+few, and the notebook's training loss drops to almost 0 halfway through, so the model learns them by heart. All its
+mistakes are a candidate who declines or asks not to be contacted ("Please remove me from your list", "Please stop
+texting me", "I found another job"), which it answers Stay; the synthetic conversations have many more ways of
+declining and accepting. We did not test this by running the notebook with `ADD_SYNTHETIC_ROWS = True`.
+
+**Letting the app use the notebook's model.** By default the notebook does not touch the app (`SAVE_FOR_APP = False`):
+its adapter stays in `~/.cache/recruiting-chatbot/exit_training/notebook_adapter`, and the app keeps the adapter in
+`models/exit_advisor_lora`. To have the app load the notebook's model instead:
+
+1. In the notebook's **Settings** cell, set `SAVE_FOR_APP = True`. To train on the synthetic conversations too, as
+   the app's adapter was, also set `ADD_SYNTHETIC_ROWS = True` (122 rows instead of 24; we estimate the training at
+   70 to 90 minutes on a CPU, not measured in the notebook).
+2. **Run All.** Section 6 copies `adapter_config.json` and `adapter_model.safetensors` to `models/exit_advisor_lora`
+   (`EXIT_ADAPTER_DIR` of `app/exit_advisor/exit_advisor.py`, the folder the Exit Advisor loads), loads it the way
+   the app does and checks that it answers the test points as in section 5. The comparison cell after it then has
+   nothing to compare.
+3. Restart the app (`streamlit run streamlit_app/streamlit_main.py`): it loads the Exit Advisor's model only once
+   per run.
+
+With `ADD_SYNTHETIC_ROWS = False` the app gets the weaker model of the table above. To go back to the team's adapter,
+delete `models/exit_advisor_lora/adapter_model.safetensors` (the next start downloads it again from Hugging Face), or
+in a clone of the repository run `git checkout -- models/exit_advisor_lora`.
+
 ---
 <br></br>
 
@@ -225,8 +258,9 @@ app/
 ├── tools/calendar_tools.py     # the calendar (SQL Server, or a SQLite file without it): book_slot, release_slot, get_slots
 ├── schemas.py                  # AgentDecision and the Advisors' results
 └── consts.py                   # DEFAULT_MODEL, REASONING_EFFORT
-data/                           # the job description PDF and sms_conversations.json (the course's labelled conversations)
-models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor
+data/                           # the job description PDF, sms_conversations.json (the course's labelled conversations)
+                                # and synthetic_exit_conversations.json (the Exit Advisor's 98 synthetic training rows)
+models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor (in the submission ZIP: its config only; see below)
 streamlit_app/                  # __init__.py, streamlit_main.py
 tests/test_advisors.py          # the unit tests (pytest)
 tests/test_evals.ipynb          # Accuracy and Confusion Matrix of the whole system on the 20 test points
@@ -261,11 +295,18 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
   and LoRA (PEFT: `r=16`, `lora_alpha=32`, `lora_dropout=0.05`, `target_modules="all-linear"`; 10 epochs,
   batch size 4, learning rate 2e-4). It answers End or Stay.
   - Data (JSONL, the `messages` format): `app/fine_tuning/exit_train.jsonl` has 122 rows, the decision points of
-    8 conversations of sms_conversations.json and 98 synthetic rows. `exit_test.jsonl` has the 20 decision points
+    8 conversations of sms_conversations.json and 98 synthetic rows (also in `data/synthetic_exit_conversations.json`,
+    in the turns format). `exit_test.jsonl` has the 20 decision points
     of the 7 other conversations, never used in training (the split is by conversation).
   - Only the adapter is saved (`models/exit_advisor_lora`, the A and B matrices). When the advisor loads, it merges
     the adapter into the base model (`merge_and_unload`) and answers through a `text-generation` pipeline, with
     the same system prompt the model was trained with.
+  - **The adapter in the submission ZIP.** The ZIP is limited to 10 MB, so it leaves out the adapter's weights file,
+    `models/exit_advisor_lora/adapter_model.safetensors` (35 MB). The same adapter is on Hugging Face:
+    [SanityForFree/exit-advisor-qwen2.5-0.5b-lora](https://huggingface.co/SanityForFree/exit-advisor-qwen2.5-0.5b-lora).
+    On the first run the advisor downloads it from there by itself into `models/exit_advisor_lora`
+    (`ensure_adapter` in `app/exit_advisor/exit_advisor.py`, at a fixed commit of the Hub repository), so it needs
+    internet once, as the base model does. A clone of the GitHub repository has the file and downloads nothing.
   - Eval on the 20 test rows, the same grader for both models: base model 65% (it answered Stay every time),
     fine-tuned model 100% (End 7/7, Stay 13/13).
 
