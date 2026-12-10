@@ -1030,6 +1030,22 @@ def test_predict_reads_the_last_message_of_the_pipeline_output():
     assert kwargs == {"max_new_tokens": 5, "do_sample": False}
 
 
+def test_the_adapter_downloads_from_the_hub_only_when_its_weights_file_is_missing(tmp_path, monkeypatch):
+    import huggingface_hub
+    downloads = []
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda *args, **kwargs: downloads.append((args, kwargs)))
+    (tmp_path / "adapter_model.safetensors").write_bytes(b"weights")   # a clone of the repository
+    exit_module.ensure_adapter(tmp_path)
+    assert downloads == []
+
+    (tmp_path / "adapter_model.safetensors").unlink()                   # the submission ZIP
+    exit_module.ensure_adapter(tmp_path)
+    assert downloads == [((exit_module.ADAPTER_REPO_ID, name), {"revision": exit_module.ADAPTER_REVISION,
+                                                                 "local_dir": tmp_path})
+                         for name in ("adapter_config.json", "adapter_model.safetensors")]
+    assert re.fullmatch(r"[0-9a-f]{40}", exit_module.ADAPTER_REVISION)   # a fixed commit, not a branch
+
+
 def test_the_eval_prints_accuracy_and_the_confusion_matrix_of_both_models(tmp_path, monkeypatch, capsys):
     labels = {item["conversation_text"]: item["correct_label"] for item in fine_tune.load_test_data()}
     # no model is loaded: the base model answers Stay to every row, the fine-tuned model is always right

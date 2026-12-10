@@ -4,6 +4,7 @@ message. LocalExitModel wraps it as a LangChain chat model, so it runs through t
 import os
 import re
 import threading
+from pathlib import Path
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -18,6 +19,11 @@ BASE_MODEL_ID = "Qwen/Qwen2.5-0.5B-Instruct"
 # the Hub snapshot the adapter was trained on: a later update of the model does not change it
 BASE_MODEL_REVISION = "7ae557604adf67be50417f59c2c2f167def9a775"
 EXIT_ADAPTER_DIR = ROOT / "models" / "exit_advisor_lora"   # written by app/fine_tuning/fine_tune.py
+# The same adapter on the Hugging Face Hub, at the commit of its upload. The submission ZIP leaves out the weights
+# file (35 MB; the ZIP is limited to 10 MB), so the first load downloads it from there into EXIT_ADAPTER_DIR
+ADAPTER_REPO_ID = "SanityForFree/exit-advisor-qwen2.5-0.5b-lora"
+ADAPTER_REVISION = "c8736d87661c031e7e6c9a2a2bdca130a52d1815"
+ADAPTER_FILES = ("adapter_config.json", "adapter_model.safetensors")
 
 # The system message of the training data too (app/fine_tuning), whose conversations are all about DEFAULT_JOB: the
 # adapter learned it with this text, so it stays the same for every job. End / Stay depends on the conversation only
@@ -41,6 +47,16 @@ def normalize(text):
     return text.strip()
 
 
+def ensure_adapter(adapter_dir=EXIT_ADAPTER_DIR):
+    """Downloads our adapter from the Hub into adapter_dir if its weights file is not there; nothing to do otherwise
+    (a clone of the repository has it)."""
+    if (Path(adapter_dir) / "adapter_model.safetensors").exists():
+        return
+    from huggingface_hub import hf_hub_download
+    for name in ADAPTER_FILES:
+        hf_hub_download(ADAPTER_REPO_ID, name, revision=ADAPTER_REVISION, local_dir=adapter_dir)
+
+
 def load_pipeline(adapter_dir=EXIT_ADAPTER_DIR):
     """The model as a text-generation pipeline, as in the lesson. adapter_dir=None = the base model (the baseline);
     otherwise the LoRA adapter is merged into it (merge_and_unload), so the pipeline runs a plain model."""
@@ -56,6 +72,8 @@ def load_pipeline(adapter_dir=EXIT_ADAPTER_DIR):
     model = AutoModelForCausalLM.from_pretrained(BASE_MODEL_ID, revision=BASE_MODEL_REVISION, dtype=dtype)
     if adapter_dir is not None:
         from peft import PeftModel
+        if Path(adapter_dir) == EXIT_ADAPTER_DIR:
+            ensure_adapter(adapter_dir)
         model = PeftModel.from_pretrained(model, str(adapter_dir)).merge_and_unload()
     return pipeline("text-generation", model=model.eval(), tokenizer=tokenizer)
 

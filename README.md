@@ -83,7 +83,7 @@
   uses only its `dbo.Schedule` table), and the "ODBC Driver 17 for SQL Server". Without them (not on Windows, or with
   `CALENDAR_DB`), the same table is a SQLite file built by the rules of `db_Tech.sql`, as on Streamlit Community Cloud
 - An OpenAI API key
-- About 3 GB of free memory for the local Exit Advisor model (it downloads Qwen2.5-0.5B-Instruct from Hugging Face on the first run)
+- About 3 GB of free memory for the local Exit Advisor model (it downloads Qwen2.5-0.5B-Instruct from Hugging Face on the first run, and, from the submission ZIP, the weights of our LoRA adapter too: see "How the Advisors work", Exit Advisor)
 
 ### Installation
 
@@ -226,7 +226,7 @@ app/
 ├── schemas.py                  # AgentDecision and the Advisors' results
 └── consts.py                   # DEFAULT_MODEL, REASONING_EFFORT
 data/                           # the job description PDF and sms_conversations.json (the course's labelled conversations)
-models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor
+models/exit_advisor_lora/       # the LoRA adapter of the Exit Advisor (in the submission ZIP: its config only; see below)
 streamlit_app/                  # __init__.py, streamlit_main.py
 tests/test_advisors.py          # the unit tests (pytest)
 tests/test_evals.ipynb          # Accuracy and Confusion Matrix of the whole system on the 20 test points
@@ -266,6 +266,12 @@ Advisors share; the unit tests are `tests/test_advisors.py`; there is no `LICENS
   - Only the adapter is saved (`models/exit_advisor_lora`, the A and B matrices). When the advisor loads, it merges
     the adapter into the base model (`merge_and_unload`) and answers through a `text-generation` pipeline, with
     the same system prompt the model was trained with.
+  - **The adapter in the submission ZIP.** The ZIP is limited to 10 MB, so it leaves out the adapter's weights file,
+    `models/exit_advisor_lora/adapter_model.safetensors` (35 MB). The same adapter is on Hugging Face:
+    [SanityForFree/exit-advisor-qwen2.5-0.5b-lora](https://huggingface.co/SanityForFree/exit-advisor-qwen2.5-0.5b-lora).
+    On the first run the advisor downloads it from there by itself into `models/exit_advisor_lora`
+    (`ensure_adapter` in `app/exit_advisor/exit_advisor.py`, at a fixed commit of the Hub repository), so it needs
+    internet once, as the base model does. A clone of the GitHub repository has the file and downloads nothing.
   - Eval on the 20 test rows, the same grader for both models: base model 65% (it answered Stay every time),
     fine-tuned model 100% (End 7/7, Stay 13/13).
 
