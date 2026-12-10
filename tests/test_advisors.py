@@ -34,8 +34,8 @@ from app.info_advisor.info_advisor import InfoAdvisor, InfoAdvisorResult, retrie
 from app.jobs import JOBS, fill
 from app.main import ConversationStore
 from app.main_agent.main_agent import MainAgent
-from app.scheduling_advisor.scheduling_advisor import (ScheduleDB, SchedulingAdvisor, SchedulingAdvisorResult, list_dates,
-                                                       slots_text)
+from app.scheduling_advisor.scheduling_advisor import (NAMES_AN_HOUR, ScheduleDB, SchedulingAdvisor,
+                                                       SchedulingAdvisorResult, list_dates, slots_text)
 
 
 class FakeLLM(BaseChatModel):
@@ -315,6 +315,58 @@ def test_a_time_is_booked_only_if_the_candidate_agreed_to_it_without_a_condition
     db.engine.dispose()
 
 
+def agreed_on(slot):
+    """The Scheduling Advisor's result for a time the model said the candidate agreed to."""
+    d = datetime.strptime(slot, "%Y-%m-%d %H:%M")
+    return SchedulingAdvisorResult(decision="Sched", status="agreed", proposed_slots=[slot], confirmed=True,
+                                   confirmed_date=d.date(), confirmed_time=d.time(), reply_text=slots_text([slot]))
+
+
+def answering(text):
+    """A conversation on Wednesday, April 3 whose last message is the candidate's `text`."""
+    return [{"speaker": "recruiter", "text": "Could you meet on Thursday, April 4 at 9 AM?",
+             "timestamp_utc": "2024-04-03T15:10:00Z"},
+            {"speaker": "candidate", "text": text, "timestamp_utc": "2024-04-03T15:12:00Z"}]
+
+
+def test_the_agreement_check_compares_the_time_that_the_model_names(db):
+    # bug report of 10.12, section 4: the model's one word said "other" to "tomorrow at 9:05", a time the candidate
+    # wrote. Now it names the day and hour it found in <dates>, and the code compares them with the slot
+    slot = agreed_on("2024-04-04 09:05")
+    for answer, confirmed in (("named: 2024-04-04 09:05\nother", True),    # the time the candidate wrote decides
+                              ("named: Thursday 2024-04-04 9:05\n**yes**", True),
+                              ("named: 2024-04-05 09:05\nyes", False),      # another day
+                              ("named: 2024-12-32 14:20\nyes", False),      # a date that does not exist
+                              ("named: 2024-04-04 09:05\ncondition", False),   # a condition stays a condition
+                              # "I can't do Thursday at 9": the real model named the slot, and a refusal was booked
+                              ("named: 2024-04-04 09:05\nno", False),
+                              ("named: none\nother", False), ("named: none\nyes", True)):
+        llm = fake_llm(AIMessage(content=answer))
+        result = SchedulingAdvisor(llm, db).check_agreement(answering("tomorrow at 9:05"), slot)
+        assert result.confirmed == confirmed, answer
+        assert confirmed or (result.status == "offer" and result.proposed_slots == ["2024-04-04 09:05"])
+        assert not answer.endswith("\nno") or "cannot come at Thursday, April 4 at 9:05 AM" in result.reason
+        question = llm.seen[0][0].content
+        assert 'First write one line: "named: "' in question and "Thursday 2024-04-04 (tomorrow, this week)" in question
+        assert "An answer to an offer: the day that was offered" in question   # PROMPT's date rules
+
+
+def test_a_pick_by_place_is_checked_by_the_word_alone(db):
+    # "The second option please", "you pick", "on Friday": no hour to compare, so the model's word decides, as before
+    slot = agreed_on("2024-04-04 09:00")
+    for text in ("The second option please", "You pick", "Neither works, sorry", "I'll make the call on Friday",
+                 "Is the second option on Zoom?"):
+        assert not NAMES_AN_HOUR.search(text), text
+        for word, confirmed in (("yes", True), ("other", False)):
+            llm = fake_llm(AIMessage(content=word))
+            assert SchedulingAdvisor(llm, db).check_agreement(answering(text), slot).confirmed == confirmed
+            assert "Answer with one word" in llm.seen[0][0].content and "named" not in llm.seen[0][0].content
+    for text in ("tomorrow at 9:05", "Wednesday 08:35", "3 PM works", "10am", "at 9 please", "Sunday at noon is good",
+                 "Wednesday at a quarter to two in the afternoon", "יום חמישי ב-10 מתאים", "בשעה עשר"):
+        assert NAMES_AN_HOUR.search(text), text
+    assert not NAMES_AN_HOUR.search("I have 2 amazing ideas")
+
+
 SIXTY_YEARS = [   # conversation 3 of the bug report, on April 3
     {"speaker": "candidate", "text": "I designed a really cool space app and worked 60 hands-on-python years for it, "
                                      "let's meet today!", "timestamp_utc": "2024-04-03T15:10:00Z"}]
@@ -339,6 +391,31 @@ def test_an_impossible_number_of_years_gets_a_question_not_a_no(db):
     later[-1] = {"speaker": "candidate", "text": "Ok I have only 10 years, let's meet tomorrow at 12",
                  "timestamp_utc": "2024-04-03T15:12:00Z"}
     assert advisor.advise("s", later).decision == "Sched"
+
+
+def test_impossible_needs_a_big_number_of_years(db):
+    # bug report of 10.12, section 3: the model said "impossible" to ordinary experience, and the candidate got a
+    # question instead of times. It counts only with 30 years or more, in digits or in words
+    def experience(text):
+        conversation = [{"speaker": "candidate", "text": text, "timestamp_utc": "2024-04-03T15:12:00Z"}]
+        return SchedulingAdvisor(fake_llm(AIMessage(content="Impossible.")), db).experience_answer(conversation)
+
+    for text in ("I have 4 years of Python", "I built a demo that does prescriptions inventory", "10 years of Django"):
+        assert experience(text) == "yes", text
+    for text in ("60 years of Python", "I worked 60 hands-on-python years", "I have forty years of Python",
+                 "יש לי 50 שנות ניסיון בפייתון", "שישים שנה של פייתון"):
+        assert experience(text) == "impossible", text
+
+
+def test_the_experience_question_has_the_teams_policy():
+    # the team's policy: the system schedules interviews, it does not screen hard. When in doubt, yes; work described in
+    # answer to the question about the skill counts (bug report of 10.12, section 7), and so does a library of it
+    from app.scheduling_advisor.scheduling_advisor import EXPERIENCE_QUESTION
+    question = fill(EXPERIENCE_QUESTION, JOBS["Python Dev"])
+    assert "When in doubt, yes" in question and "the recruiters decide at the interview" in question
+    assert "described in answer to the recruiter's question about Python, is work with Python" in question
+    assert "with one of the job's technologies, or with a technology that belongs to Python" in question
+    assert "alone, is no" not in question and "running or editing what others wrote" not in question
 
 
 COURSE_AND_OWN_CODE = [   # conversation 1 of the bug report, after the recruiter declined
@@ -627,6 +704,12 @@ def test_slots_text():
     assert slots_text(["2024-04-04 14:00", "2024-04-04 09:00"]) == "Thursday, April 4 at 9 AM or 2 PM"
     assert slots_text(["2024-04-04 12:00", "2024-04-05 09:00"]) == "Thursday, April 4 at 12 PM, or Friday, April 5 at 9 AM"
     assert slots_text(["2024-04-04 09:00", "2024-04-04 10:00", "2024-04-04 14:00"]) == "Thursday, April 4 at 9 AM, 10 AM or 2 PM"
+
+
+def test_slots_text_keeps_the_minutes():
+    # bug report of 10.12, section 6: 14:25 was written "2 PM", and the SMS confirmed the wrong time
+    assert slots_text(["2024-04-04 14:25"]) == "Thursday, April 4 at 2:25 PM"
+    assert slots_text(["2024-04-04 09:05", "2024-04-04 12:00"]) == "Thursday, April 4 at 9:05 AM or 12 PM"
 
 
 # ---------- Info Advisor and RAG ----------
@@ -955,11 +1038,12 @@ def test_the_reply_stays_when_the_user_clicks_during_the_turn(monkeypatch):
 
 
 def test_an_empty_reply_draws_no_bubble(monkeypatch):
-    # conversation 1 of the bug report: two empty bubbles after "Thanks!"; the input stays open
+    # conversation 1 of the bug report: two empty bubbles after "Thanks!"
     page = open_page(monkeypatch, lambda session_id, text, when: schemas.AgentDecision(action="end", reply_text=""))
     page.chat_input[0].set_value("Thanks!").run()
     assert not page.exception and [m.name for m in page.chat_message] == ["user"]
-    assert not page.chat_input[0].disabled
+    # the conversation ended, with no booked interview: the input closes (bug report of 10.12, section 5)
+    assert page.chat_input[0].disabled and [i.value for i in page.info] == ["This conversation has ended."]
 
 
 def test_a_start_error_shows_the_candidate_no_technical_details(monkeypatch, capsys):
@@ -1004,10 +1088,13 @@ def test_the_page_shows_a_booking_and_its_cancellation(monkeypatch):
 
     page = open_page(monkeypatch, handle_message)
     page.chat_input[0].set_value("12 PM").run()
+    assert not page.chat_input[0].disabled   # an end with a booked interview: it can still be moved or cancelled
     page.chat_input[0].set_value("I will attack someone").run()
     assert not page.exception
     assert [s.value for s in page.success] == ["Interview booked: 2026-12-10 12:00"]
-    assert [i.value for i in page.info] == ["Interview cancelled: 2026-12-10 12:00"]
+    # cancelled, and the conversation ended: the input closes (bug report of 10.12, section 5)
+    assert [i.value for i in page.info] == ["Interview cancelled: 2026-12-10 12:00", "This conversation has ended."]
+    assert page.chat_input[0].disabled
 
 
 def test_the_candidate_sees_only_the_conversation(monkeypatch):

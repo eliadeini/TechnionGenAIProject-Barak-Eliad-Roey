@@ -36,8 +36,8 @@ STOPPED = "Agent stopped"
 # who threatened to attack someone got "I can't confirm this interview" and the slot was booked all the same.
 BOOKING_QUESTION = """The SMS below is a recruiter's reply to a job candidate. What does it tell the candidate about their interview? Answer with one word: booked, cancelled or other.
 booked: the interview is booked or confirmed for a time. "You're confirmed for Thursday at 12 PM", "See you on Tuesday at 10".
-cancelled: there will be no interview: it is cancelled, refused or not confirmed, or the candidate should not come.
-other: anything else: a question, an offer of times, an answer about the job.
+cancelled: there will be no interview with this candidate at all: it is cancelled or refused, or the candidate should not come. "There will be no interview", "I can't confirm this interview given your threat".
+other: anything else: a question, an offer of times, an answer about the job, a time that is taken, or a day or an hour that is not clear yet.
 
 SMS: {sms}"""
 
@@ -53,6 +53,11 @@ SMS: {sms}"""
 # A candidate who asked to stop gets a goodbye that asks nothing (an SMS that asks keeps a conversation open, below)
 GOODBYE = ("The candidate asked to stop the messages, or this is the wrong number. Write a short, polite goodbye: say "
            "that you will not write again. Ask nothing.")
+
+# A booking ends the conversation, so its SMS asks nothing: "You're confirmed for Friday at 2 PM. Have you worked with
+# Python?" was sent (bug report of 10.12, section 30)
+BOOKED = ("The interview is booked for {time}. Write a short SMS that confirms this time, and answer the candidate's "
+          "question if their last message asked one. Ask nothing.")
 
 
 def asks_a_question(sms):
@@ -169,16 +174,21 @@ class MainAgent(BaseAgent):
 
         agreed = slot_of(scheduling) if scheduling is not None and scheduling.confirmed else None
         held = self.booked.get(session_id)   # the slot this candidate booked before
-        says = self._what_the_sms_says(reply_text) if agreed or held else None
+        # with nothing agreed or booked, an SMS that neither offers times nor asks may still say that there will be no
+        # interview: hate speech before any booking got "There will be no interview", and the conversation went on
+        # (bug report of 10.12, section 8)
+        offers = scheduling is not None and bool(scheduling.proposed_slots)
+        says = self._what_the_sms_says(reply_text) \
+            if agreed or held or not (offers or asks_a_question(reply_text)) else None
 
         action, note = Action.CONTINUE, None
-        by_the_calendar = stopped = False   # the conversation ends with a booking or a cancellation / a stop
+        by_the_calendar = stopped = booked_now = False   # it ends with a booking or a cancellation / a stop / booked
         if says == "cancelled":   # e.g. "I can't confirm this interview given your threat": nothing stays booked
             action, note, by_the_calendar = Action.END, self._cancel(session_id), True
         elif agreed and (says == "booked" or agreed == held):
             booked, note = self._book(session_id, scheduling)
             if booked:
-                action, by_the_calendar = Action.END, True
+                action, by_the_calendar, booked_now = Action.END, True, True
             else:   # taken by someone else since the Advisor checked it: offer the nearest free times instead
                 scheduling = self._ask_scheduling_again(session_id)
                 action = Action.SCHEDULE if scheduling is not None and scheduling.proposed_slots else Action.CONTINUE
@@ -199,11 +209,13 @@ class MainAgent(BaseAgent):
 
         # An SMS that ends the conversation asks the candidate nothing (Codex review, bug 7). One that asks shows that
         # the conversation goes on ("I have no calls on Thursday" got an End from the Exit Advisor), so it stays open.
-        # A candidate who asked to stop is not asked anything: the SMS is written again. A booking or a cancellation
-        # ends it as it is
-        if action == Action.END and not by_the_calendar and asks_a_question(reply_text):
+        # A candidate who asked to stop is not asked anything, and neither is one who has just booked: the SMS is
+        # written again. A cancellation ends it as it is
+        if action == Action.END and asks_a_question(reply_text) and (booked_now or not by_the_calendar):
             if stopped:
                 reply_text = self._rewrite(session_id, text, GOODBYE)
+            elif booked_now:
+                reply_text = self._rewrite(session_id, text, BOOKED.format(time=scheduling.reply_text))
             else:
                 action, note = Action.CONTINUE, "the SMS asks the candidate something, so the conversation goes on"
 
