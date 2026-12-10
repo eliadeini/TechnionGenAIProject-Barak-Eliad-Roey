@@ -10,6 +10,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import StructuredTool
 
+from app.jobs import JOBS, Job
 from app.main_agent import main_agent as main_agent_module
 from app.main_agent.main_agent import (BOOKED, EXIT_TOOL, GOODBYE, JOB_TOOL, SCHEDULING_TOOL, STOP_QUESTION, MainAgent,
                                        asks_a_question)
@@ -118,10 +119,13 @@ def play(agent, tools, output="Here is my answer."):
 
 
 def test_choose_job_moves_the_conversation_to_that_job(monkeypatch, calendar):
-    # the candidate asked for the Application Security Engineer job and was asked about Python
+    # the candidate asked for the Application Security Engineer job and was asked about Python. The app has one job,
+    # the course's Python Developer: this second one is the tests' own
+    monkeypatch.setitem(JOBS, "AppSec Eng", Job(code="AppSec Eng", title="Application Security Engineer",
+                                                skill="application security", stack="Python, Semgrep, OWASP ZAP, Git"))
     agent = make_agent(monkeypatch, scheduling=agreed("2026-12-10 11:00"), says="booked")
     tool = next(t for t in agent.tools if t.name == JOB_TOOL)
-    assert "AppSec Eng: Application Security Engineer (Senior, Tel Aviv)" in tool.description   # the 50 open jobs
+    assert "AppSec Eng: Application Security Engineer" in tool.description
     assert "Python Dev: Python Developer" in tool.description
     reply = json.loads(agent._choose_job("s", "AppSec Eng"))
     assert reply["job"] == "Application Security Engineer" and "Semgrep" in reply["technologies"]

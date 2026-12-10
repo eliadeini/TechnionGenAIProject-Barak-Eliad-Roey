@@ -76,6 +76,7 @@ You advise the Main Agent. You never write to the candidate yourself.
 * hours: "morning" is ["09:00", "11:00"], "afternoon" is ["12:00", "17:00"]. "After 3 PM" starts at this hour, ["15:00", "17:00"], and "until noon" ends at it, ["09:00", "12:00"]. An hour without AM or PM is between 9 AM and 5 PM, so "at 3" is ["15:00"].
 * refused: what the candidate turned down in the whole conversation. A time that was offered and not answered is not refused. A day they cannot do ("not on Tuesday", "I don't have calls on Thursday") is refused as a whole day, YYYY-MM-DD, not only its offered times.
 * latest: true for "as late as possible" or "the latest you have", with the day that was offered (the calendar finds the latest free hour). Never guess the latest hour yourself.
+* The soonest free time ("as soon as possible", "the earliest you have", "the earliest there is", "the earliest time this week"): no hours, because an hour searches for the times near it; days only if the candidate named a day or a range. The calendar finds the earliest free times. "The earliest" and "early morning" about the last offer are one of its times (agreed, above).
 * free_days: true for "which days are free?", "when do you have room?" or "why are you not free at the end of the year?": the calendar lists the free days. True also when the candidate asks it again or says it was not answered ("I asked which days...", "you are dodging the question").
 
 # Examples
@@ -112,6 +113,14 @@ Candidate: early morning
 </conversation>
 <assistant_response id="example-2b">
 sched(reason="Early morning is the earliest offered morning time, Wednesday at 9 AM", agreed=true, days=["2024-05-08"], hours=["09:00"])
+</assistant_response>
+
+<conversation id="example-2c">
+Recruiter: Could you meet on Wednesday, May 8 at 4 PM, or Thursday, May 9 at 12 PM?
+Candidate: Is there anything earlier? The earliest you have
+</conversation>
+<assistant_response id="example-2c">
+sched(reason="Asks for the earliest free time, on any day", agreed=false)
 </assistant_response>
 
 <conversation id="example-3">
@@ -364,8 +373,14 @@ def search_window(now, days, position=DEFAULT_JOB.code):
             return day
     first, last = days[0], days[-1]
     around = DAYS_AROUND if first == last else 0
+    lowest = shift(first, -around)
+    if first != now[:10]:
+        # the days around a wish start tomorrow, like a search with no wish (find_slots); today only when the candidate
+        # asks for today. "Friday at 15:30?" got Thursday, today, and "the earliest this week" then got Friday (Roey's
+        # report of 10.12)
+        lowest = max(lowest, shift(now[:10], 1))
     return {"position": position, "now": now, "first_day": first, "last_day": last,
-            "lowest": shift(first, -around), "highest": max(shift(last, around), shift(now[:10], DAYS_AHEAD - 1))}
+            "lowest": lowest, "highest": max(shift(last, around), shift(now[:10], DAYS_AHEAD - 1))}
 
 
 def list_dates(now):
@@ -413,6 +428,17 @@ TOO_EARLY = (
     "job's technologies ({stack}). Ask one short question: have they worked with {skill}? Never ask what they built "
     "or for how long: the interview covers that. The calendar was not checked, so never say that a time is taken or "
     "that no time is free.")
+# After the first SMS the question may have been asked already: "Have you worked with Python?", "barely", and the Main
+# Agent sent "Have you worked with Python?" again, word for word (a report of 10.12). A sentence added to TOO_EARLY
+# lost to its "Ask ... have they worked with {skill}?": a text of its own, with another question
+TOO_EARLY_AGAIN = (
+    "Not the time to offer interview times yet: the candidate's answers do not say yet that they worked with {skill} "
+    "or with the job's technologies ({stack}). Do not ask again whether they worked with {skill}, in any words. Ask "
+    "one short, different question: where have they used {skill} themselves: at a job, in projects or on their own? "
+    "If the recruiter asked that already and the candidate wrote about something else, never send the same SMS again: "
+    "say that the interview times come right after this answer, and ask it in other words. "
+    "Never ask what they built or for how long: the interview covers that. The calendar was not checked, so never say "
+    "that a time is taken or that no time is free.")
 
 # No work of their own with the main skill or the job's technologies after two questions about experience: the Main
 # Agent declines and ends the conversation. The real reason only: with "the job asks for 3+ years" here, a candidate
@@ -445,7 +471,7 @@ EXPERIENCE_QUESTION = """Has the candidate in the conversation below said that t
 yes: they worked with {skill}, with one of the job's technologies, or with a technology that belongs to {skill} or to its field (a library, a framework or a tool of it): at a job, in projects, or for some time, of any length. What they built does not matter.
 Work they did themselves, described in answer to the recruiter's question about {skill}, is work with {skill}: "How have you used {skill}?" "I wrote the validators for our ticket batches".
 "4 years of {skill}", "I worked with {skill} at my last job", "I have experience with {skill}", "Five, mostly backend" (an answer about {skill}),
-"a couple of months, I'm still learning", "I did a course and used it myself too" and then "2 years".
+"a couple of months, I'm still learning", "a little" or "barely" (an answer to the question about {skill}), "I did a course and used it myself too" and then "2 years".
 no: none of them: a time or an interview request alone, a greeting, an insult, a course alone, a claim with no facts ("I am pro",
 "I know everything about {skill}", "I have experience in everything for 20 years"), or work that AI tools did for them.
 When in doubt, yes: if what they said may be work with {skill} or the job's technologies, even a little, unclear or close to it, the answer is yes. The system schedules interviews, and the recruiters decide at the interview.
@@ -509,6 +535,13 @@ UNSETTLED_CONDITION = (
 NOT_THIS_TIME = (
     "The day or the hour that the candidate wrote is not {time}, or their date does not exist. Do not book or confirm "
     "any time: say what is not clear, and ask which day and hour they meant. You may offer {time}.")
+# A last message with no hour that does not agree may name no time at all: the first SMS asked for "tomorrow at 9", and
+# the last one answered the question about experience ("a little"). NOT_THIS_TIME's "say what is not clear" became
+# "it is not clear which date you meant by tomorrow" (Roey's report of 10.12)
+NOT_AGREED_YET = (
+    "The candidate's last message does not agree to {time}, so nothing is booked. If it names another day, or a date "
+    "that does not exist, say what is not clear and ask which day and hour they meant. Otherwise offer {time} and ask "
+    "whether to book it.")
 TURNED_DOWN = (
     "The candidate cannot come at {time}. Do not book or confirm it: ask which other day and hour suit them.")
 
@@ -569,9 +602,16 @@ class SchedulingAdvisor(AdvisorAgent):
                 if first:
                     return SchedulingAdvisorResult(decision="Don't Sched", status="too early",
                                                    reason=fill(TOO_EARLY, job))
-                return self.propose_slots(conversation, booked, talked_about_the_job=False, job=job)
+                result = self.propose_slots(conversation, booked, talked_about_the_job=False, job=job)
+                if result.status == "too early":
+                    result = result.model_copy(update={"reason": fill(TOO_EARLY_AGAIN, job)})
+                return result
             self._talked_about_the_job.add(session_id)   # asked until it is yes, then never again in this conversation
         result = self.propose_slots(conversation, booked, offered=bool(booked) or session_id in self._offered, job=job)
+        if result.status == "too early" and any(turn["speaker"] == "recruiter" for turn in conversation):
+            # PROMPT may ask once more after the yes ("barely" in answer to "Have you worked with Python?" got the
+            # same question again, a report of 10.12): a different question
+            result = result.model_copy(update={"reason": fill(TOO_EARLY_AGAIN, job)})
         if result.confirmed and result.proposed_slots[0] != booked:   # a new booking ("thanks!" after one is not)
             result = self.check_agreement(conversation, result)
         if result.proposed_slots:
@@ -605,7 +645,7 @@ class SchedulingAdvisor(AdvisorAgent):
         if word.startswith("yes"):
             return result
         reason = UNSETTLED_CONDITION if word.startswith("condition") else TURNED_DOWN if word.startswith("no") \
-            else NOT_THIS_TIME
+            else NOT_THIS_TIME if NAMES_AN_HOUR.search(said) else NOT_AGREED_YET
         return result.model_copy(update={"status": "offer", "confirmed": False, "confirmed_date": None,
                                          "confirmed_time": None, "reason": reason.format(time=result.reply_text)})
 

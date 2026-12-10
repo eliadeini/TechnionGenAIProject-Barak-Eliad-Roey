@@ -86,7 +86,7 @@ When the Scheduling Advisor's status is "agreed", the SMS confirms that intervie
 Only the Scheduling Advisor decides whether the candidate's experience is enough for an interview: when the candidate tells you something new about their experience, consult it, also after a no. Never turn a candidate down yourself, and never give a number of years as the reason: the years in the job description are not a condition for an interview.
 Do not invite a candidate to an interview before they said that they worked with the main skill of the job or its technologies, unless the Scheduling Advisor returned times: a general claim such as "experience in everything" is not enough, so ask whether they worked with that skill, by its name. Never ask what they built or for how long: the interview covers that.
 If the candidate writes hate speech or threatens to hurt anyone, there will be no interview. If an interview was already booked (a "[Calendar: ... booked ...]" note in the conversation), it is cancelled: cancel it by saying so clearly in the SMS ("your interview is cancelled"). The calendar releases the slot when the SMS says that it is cancelled, so an SMS that does not say it leaves the slot booked. If nothing was booked, say only that there will be no interview. Do not go back to scheduling later in the conversation, even if they say it was a joke.
-Always write the SMS in the language the candidate writes in.
+Always write the SMS in the language the candidate writes in, with the days, months and hours in that language too: the advisors write them in English ("Friday, December 11 at 10 AM" is "יום שישי, 11 בדצמבר, ב־10:00" in Hebrew).
 The candidate's gender is unknown: in Hebrew, address them in the plural ("תרצו", "לכם"), never in the masculine or feminine singular."""
 
 
@@ -137,7 +137,7 @@ class MainAgent(BaseAgent):
                 func=lambda job_code: self._choose_job(self.current_session_id, job_code), name=JOB_TOOL,
                 args_schema=ChooseJob,
                 description="Use when the candidate names the job they apply for, or another job, before any other "
-                            "tool. The open jobs (code: title (seniority, location)):\n"
+                            "tool. The open jobs (code: title):\n"
                             + "\n".join(job.line() for job in JOBS.values())),
         ]
         super().__init__(tools=tools, system_prompt=SYSTEM_PROMPT)
@@ -235,7 +235,7 @@ class MainAgent(BaseAgent):
         return JOBS.get(self.jobs.get(session_id), DEFAULT_JOB)
 
     def _job_text(self, session_id):
-        """The conversation's job for the prompt: 'Application Security Engineer (code AppSec Eng, main skill ...)'"""
+        """The conversation's job for the prompt: 'Python Developer (code Python Dev, main skill Python, ...)'"""
         job = self._job(session_id)
         return f"{job.title} (code {job.code}, main skill {job.skill}, technologies {job.stack})"
 
@@ -249,8 +249,7 @@ class MainAgent(BaseAgent):
         if job != current:
             self.jobs[session_id] = job.code
             self.scheduling_advisor.forget(session_id)   # experience is asked about again, for this job's skill
-        return json.dumps({"job": job.title, "seniority": job.seniority, "location": job.location,
-                           "work_model": job.work_model, "main_skill": job.skill, "technologies": job.stack,
+        return json.dumps({"job": job.title, "main_skill": job.skill, "technologies": job.stack,
                            "note": "The advisors now answer about this job."})
 
     def _book(self, session_id, result):

@@ -1,7 +1,7 @@
 """Info Advisor: answers the candidate's questions about the job and the company, and drafts the next SMS, which
-steers toward an interview. RAG as in the Embedding & Retrieval lesson: the job descriptions and the company page were
-split into chunks and embedded into Chroma offline (app/embedding/embedding.py); the prompt tells the model to answer
-only from the closest chunks, of the conversation's job and the company page."""
+steers toward an interview. RAG as in the Embedding & Retrieval lesson: the job description PDF was split into chunks
+and embedded into Chroma (app/embedding/embedding.py); the prompt tells the model to answer only from the closest
+chunks, of the conversation's job."""
 from contextvars import ContextVar
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -64,13 +64,13 @@ TOP_K = 5   # chunks per search: with 3, the chunk that lists the frameworks and
 
 
 def retrieve(question, k=3, store=None, job=None):
-    """The k chunks closest to the question, as (text, distance) pairs: of the job (its code) and the company page, or
-    of every document without a job. Chroma embeds the question with the same model as the chunks."""
+    """The k chunks closest to the question, as (text, distance) pairs: of the job (its code) and of documents about
+    no single job (job ""), or of every document without a job. Chroma embeds the question with the same model as the chunks."""
     store = store if store is not None else open_store()
     if not store.get(limit=1)["ids"]:
-        raise RuntimeError("The job descriptions and the company page are not in Chroma yet. Run once: "
+        raise RuntimeError("The job description is not in Chroma yet. Run once: "
                            "python -m app.embedding.embedding")
-    where = {"job": {"$in": [job, ""]}} if job else None   # the company page's chunks have job ""
+    where = {"job": {"$in": [job, ""]}} if job else None   # job "": a document for every job (the PDF has a job)
     return [(doc.page_content, distance) for doc, distance in store.similarity_search_with_score(question, k=k,
                                                                                                  filter=where)]
 
